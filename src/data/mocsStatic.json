@@ -1,12 +1,12 @@
 {
   "meta": {
-    "lastUpdated": "2026-12-06T11:15:23.771Z",
+    "lastUpdated": "2026-12-13T16:55:16.723Z",
     "scope": "official-blog-reviews",
     "source": "Rebrickable official blog RSS",
     "sourceUrl": "https://rebrickable.com/blog/rss/",
-    "sourceLastUpdated": "2026-12-02T16:00:00.000Z",
+    "sourceLastUpdated": "2026-12-13T00:00:00.000Z",
     "count": 64,
-    "feedItemCount": 957,
+    "feedItemCount": 960,
     "note": "Only MOCs explicitly identified in official blog articles. Ordered by review publication date; not MOC release date. Piece counts, likes, design years and themes are unavailable in this feed."
   },
   "themes": [],
