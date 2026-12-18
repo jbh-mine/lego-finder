@@ -148,7 +148,7 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
   const data = result && result.key === key ? result.data : null;
   const error = failure && failure.key === key ? failure.code : null;
   const current = data && data.current;
-  const stale = Boolean(data && (error || data.errorCode || data.status === 'stale' || (data.expiresAt && Date.parse(data.expiresAt) <= clock)));
+  const stale = Boolean(data && data.current && data.observedAt && (error || data.errorCode || data.status === 'stale' || (data.expiresAt && Date.parse(data.expiresAt) <= clock)));
   const forecast = estimateBrickOwlGuide(data ? { ...data, status: stale ? 'stale' : data.status } : null, years, clock);
   const money = value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= Number.MAX_SAFE_INTEGER ? new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'ko-KR', { style: 'currency', currency: 'GBP' }).format(value) : text.none;
   const time = value => owlTimestamp(value) ? new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) + ' KST' : text.none;

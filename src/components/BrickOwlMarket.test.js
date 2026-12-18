@@ -41,6 +41,7 @@ test('configured=false is a setup requirement and cannot be mistaken for success
     collector: { online: true, configured: false, lastSeenAt: '2026-07-02T11:59:00Z', lastSuccessAt: null }, errorCode: 'NOT_CONFIGURED' })));
   render(<BrickOwlMarket {...props} />); await flush();
   expect(screen.getByText(/Brick Owl API 키가 아직 연결되지 않았습니다/)).toBeInTheDocument();
+  expect(screen.queryByText(/갱신 기한이 지났거나 재확인에 실패한 저장값/)).not.toBeInTheDocument();
   expect(screen.queryByText(/인증 키 설정이 확인됐습니다/)).not.toBeInTheDocument();
   expect(screen.getByText(/일별 관측: 0/)).toBeInTheDocument();
 });
