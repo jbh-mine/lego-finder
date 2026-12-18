@@ -169,10 +169,30 @@ begin
   elsif w.status_misses=1 then new_state:='recheck_site';
   elsif 'due' not in (catalog,funding) and w.status_misses=0 then new_state:='provider_hold';
   elsif w.attempts>=4 then new_state:='daily_limit';
-  elsif t<w.next_dispatch_at then new_state:=w.state;
   elsif t>=boundary+interval '23 hours 50 minutes' then new_state:='next_slot';
   else
-    runs:=lego_content.recent_runs();
+    -- A confirmed partial publication can be repaired at the next cron tick.
+    -- Never shorten a rate limit, a provider hold or an unconfirmed dispatch.
+    if t<w.next_dispatch_at then
+      if w.attempts=1 and w.last_http_status=200 and w.last_run_id is not null
+        and w.next_dispatch_at=w.last_dispatch_at+interval '1 hour'
+        and t>=w.last_dispatch_at+interval '10 minutes'
+        and catalog='fresh' and funding='due'
+        and sources#>>'{catalog,lastRecoveryRunId}'=w.last_run_id
+        and sources#>>'{funding,lastErrorCode}'='SOURCE_INVALID'
+        and sources#>>'{funding,consecutiveFailures}'='1'
+        and (sources#>>'{funding,lastErrorAt}')::timestamptz>=w.last_dispatch_at then
+        runs:=lego_content.recent_runs();
+      end if;
+      if not exists(select 1 from jsonb_array_elements(runs) x where x->>'id'=w.last_run_id
+        and x->>'event'='workflow_dispatch' and x->>'run_attempt'='1'
+        and x->>'status'='completed' and x->>'conclusion'='failure') then
+        update lego_content.recovery set checked_at=t,status_misses=w.status_misses where singleton;
+        return w.state;
+      end if;
+    else
+      runs:=lego_content.recent_runs();
+    end if;
     if exists(select 1 from jsonb_array_elements(runs) x where x->>'status'<>'completed'
       and (x->>'created_at')::timestamptz > t-interval '60 minutes') then
       new_state:='workflow_running';

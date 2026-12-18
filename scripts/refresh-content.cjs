@@ -68,6 +68,23 @@ function previousSource(value) {
   if (Number.isSafeInteger(value.itemCount) && value.itemCount >= 0) result.itemCount = value.itemCount;
   return result;
 }
+
+// Only recheck the first validation error promptly. An explicit provider
+// deadline (including an unrepresentable one) takes priority over this policy.
+function validationRecheck(name, source, delay) {
+  return name === 'funding' && source.lastErrorCode === 'SOURCE_INVALID' &&
+    source.consecutiveFailures === 1 && delay === 0;
+}
+function sourceDiagnostic(error) {
+  for (const line of String(error?.stderr || '').split('\n')) {
+    try {
+      const row = JSON.parse(line);
+      if (row.event === 'content-source-error' && typeof row.diagnostic === 'string' &&
+          /^[A-Z][A-Z0-9_]{1,39}$/.test(row.diagnostic)) return row.diagnostic;
+    } catch {}
+  }
+  return undefined;
+}
 function errorCode(error) {
   if (error?.killed || error?.code === 'ETIMEDOUT') return 'TIMEOUT';
   for (const line of String(error?.stderr || '').split('\n')) {
@@ -134,7 +151,7 @@ async function refreshContent({ root = ROOT, force = false, runId = null, recove
       } catch (error) {
         source.lastErrorAt = new Date(now()).toISOString(); source.lastErrorCode = errorCode(error);
         source.consecutiveFailures = Math.min(1000000, source.consecutiveFailures + 1);
-        log({ event: 'content-source-failed', source: name, attempt, errorCode: source.lastErrorCode, ...trigger });
+        log({ event: 'content-source-failed', source: name, attempt, errorCode: source.lastErrorCode, diagnostic: sourceDiagnostic(error), ...trigger });
         providerDelay = retryAfterMs(error);
         if (providerDelay === null) { source.lastErrorCode = 'SOURCE_INVALID'; break; }
         const retryable = error?.code === 75 || error?.killed || error?.code === 'ETIMEDOUT';
@@ -143,8 +160,11 @@ async function refreshContent({ root = ROOT, force = false, runId = null, recove
       }
     }
     if (!succeeded) {
-      failed = true; source.state = source.lastErrorCode === 'SOURCE_BLOCKED' || source.lastErrorCode === 'SOURCE_INVALID' ? 'needs-action' : 'failed';
-      source.nextRetryAt = providerDelay === null ? null : new Date(now() + Math.max(CHECK_MS, providerDelay)).toISOString();
+      failed = true;
+      const recheck = validationRecheck(name, source, providerDelay);
+      source.state = !recheck && ['SOURCE_BLOCKED', 'SOURCE_INVALID'].includes(source.lastErrorCode) ? 'needs-action' : 'failed';
+      const delay = recheck ? 10 * 60000 : Math.max(CHECK_MS, providerDelay);
+      source.nextRetryAt = providerDelay === null ? null : new Date(now() + delay).toISOString();
     }
   }
   if (changed) { report.checkedAt = new Date(now()).toISOString(); await write(filename, report); }

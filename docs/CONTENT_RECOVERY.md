@@ -10,7 +10,7 @@
 
 ### 동작 확인
 
-매시 02·17·32·47분에 `lego-content-recovery-v1`이 작동합니다. 매일 첫 보완 점검은 한국 시간 17시 02분입니다. 한 구간의 두 자료가 모두 최신이면 다음 구간까지 외부 요청을 생략합니다. 공개 상태 파일을 읽지 못하면 다음 점검에서 재확인합니다. 수집 중인 작업, 제공처 대기 시간, 수동 중지 상태를 확인합니다. 보완 실행 요청은 구간당 최대 4회이며, 최소 한 시간 간격을 둡니다. 단일 상태 행만 보관하고 자체 Cron 실행 기록 중 7일이 지난 것만 지웁니다.
+매시 02·17·32·47분에 `lego-content-recovery-v1`이 작동합니다. 매일 첫 보완 점검은 한국 시간 17시 02분입니다. 한 구간의 두 자료가 모두 최신이면 다음 구간까지 외부 요청을 생략합니다. 공개 상태 파일을 읽지 못하면 다음 점검에서 재확인합니다. 수집 중인 작업, 제공처 대기 시간, 수동 중지 상태를 확인합니다. 보완 실행은 구간당 최대 4회이며 기본 간격은 1시간입니다. 첫 요청에서 카탈로그만 갱신되고 펀딩 응답이 검증에 실패하면, GitHub에서 해당 작업의 실패를 확인하고 10분이 지난 뒤 다음 점검 때 펀딩만 한 번 다시 확인합니다. 원본의 대기 지시와 차단, 수동 중지는 그대로 지킵니다. 검증 실패가 반복되면 6시간 이상 기다립니다. 단일 상태 행만 보관하고 자체 Cron 실행 기록 중 7일이 지난 것만 지웁니다.
 
 [공개 상태](https://jbh-mine.github.io/lego-finder/data/content-updates.json)의 원본별 `lastScheduledSuccessAt`과 `lastScheduledRunId`는 GitHub 자체 예약을 나타냅니다. `lastRecoverySuccessAt`과 `lastRecoveryRunId`는 보완 수집입니다. 두 경로가 겹치면 이미 갱신된 원본은 건너뜁니다. 보완 실행은 GitHub에서 `workflow_dispatch`로 표시됩니다. 수동 실행할 때는 `recovery_slot`을 비워 둡니다. 입력값만으로 요청 주체를 증명할 수 없으므로 Supabase가 보낸 실행 ID와 [GitHub 결과](https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml), 공개 상태를 함께 대조합니다.
 

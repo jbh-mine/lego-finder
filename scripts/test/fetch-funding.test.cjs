@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
-const { parseEmbeddedModels, officialDate, normalizeRound, discoverRounds, normalizeProjects, imageUrl, fetchBytes, cachedImage, buildSnapshot, publishSnapshot } = require('../fetch-funding.js');
+const { errorReport, parseEmbeddedModels, officialDate, normalizeRound, discoverRounds, normalizeProjects, imageUrl, fetchBytes, cachedImage, buildSnapshot, publishSnapshot } = require('../fetch-funding.js');
 const at = Date.UTC(2026, 11, 18), checked = new Date(at).toISOString();
 const source = 'https://www.bricklink.com/v3/designer-program/series-10/main.page';
 const img = 'https://file.bricklink.info/19/1234/1234567.ABCDEF1234567890.png';
@@ -123,4 +123,66 @@ test('only previously indexed, verified, replaced image hashes are pruned', asyn
     assert.equal(fs.existsSync(old + '.other'), true);
     assert.equal(fs.existsSync(path.join(root, 'public', replacement.path)), true);
   } finally { cleanup(root); }
+});
+
+test('401, 403 and 405 stop immediately with only status and bounded provider metadata', async () => {
+  for (const status of [401, 403, 405]) {
+    let calls = 0;
+    await assert.rejects(buildSnapshot({ transport: async () => {
+      calls++;
+      return new Response('private provider text', { status, headers: { 'Retry-After': '27000', 'Set-Cookie': 'private' } });
+    } }), error => {
+      assert.deepEqual(errorReport(error), { event: 'content-source-error', errorCode: 'SOURCE_BLOCKED',
+        diagnostic: 'HTTP_' + status, retryAfterSeconds: 27000 });
+      return true;
+    });
+    assert.equal(calls, 1);
+  }
+});
+test('recognizable challenge pages are blocked even with 2xx or retryable HTTP status', async () => {
+  for (const status of [200, 202, 503]) {
+    await assert.rejects(fetchBytes(source, 2048, async () => new Response('<title>Just a moment...</title>', {
+      status, headers: { 'Content-Type': 'text/html; charset=UTF-8', 'Retry-After': '43200' },
+    })), { code: 'SOURCE_BLOCKED', diagnostic: 'CHALLENGE_PAGE', retryAfterSeconds: 43200 });
+  }
+  for (const challenge of [{ 'cf-mitigated': 'challenge' }, { 'x-amzn-waf-action': 'captcha' }]) {
+    await assert.rejects(fetchBytes(source, 100, async () => new Response('', { headers: challenge })),
+      { code: 'SOURCE_BLOCKED', diagnostic: 'CHALLENGE_HEADER' });
+  }
+});
+test('a redirect is never followed and its explicit cooldown survives', async () => {
+  await assert.rejects(fetchBytes(source, 512, async (url, options) => {
+    assert.equal(options.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { Location: 'https://example.invalid/', 'Retry-After': '65000' } });
+  }), { code: 'SOURCE_INVALID', diagnostic: 'HTTP_302', retryAfterSeconds: 65000 });
+});
+test('provider backoff survives other HTTP failures, dates and 2xx retry instructions', async () => {
+  for (const [status, code, diagnostic] of [[404, 'SOURCE_INVALID', 'HTTP_404'], [503, 'SOURCE_UNAVAILABLE', 'HTTP_503'],
+    [200, 'SOURCE_UNAVAILABLE', 'RETRY_AFTER']]) {
+    const until = new Date(Date.now() + 4 * 3600000).toUTCString();
+    await assert.rejects(fetchBytes(source, 32, async () => new Response('private', { status, headers: { 'Retry-After': until } })), error => {
+      assert.equal(error.code, code);
+      assert.equal(error.diagnostic, diagnostic);
+      assert.ok(error.retryAfterSeconds >= Math.ceil((Date.parse(until) - Date.now()) / 1000));
+      return true;
+    });
+  }
+});
+test('invalid source structures emit stage-specific codes without revealing source text or URLs', async () => {
+  for (const [body, diagnostic] of [
+    ['<html>private provider error</html>', 'MODEL_MISSING'],
+    ['blapp.models.set([private]);', 'MODEL_JSON'],
+    [html({ listSeries: [series({ strSlug: 'private?' })] }), 'ROUND_INVALID'],
+    [html(models([project({ strSubmissionName: '' })])), 'FINALIST_INVALID'],
+  ]) {
+    await assert.rejects(buildSnapshot({ transport: async () => response(body) }), error => {
+      const report = errorReport(error);
+      assert.equal(report.errorCode, 'SOURCE_INVALID');
+      assert.equal(report.diagnostic, diagnostic);
+      assert.match(report.diagnostic, /^[A-Z][A-Z0-9_]{1,39}$/);
+      assert.doesNotMatch(JSON.stringify(report), /private|http:|https:|bricklink/i);
+      return true;
+    });
+  }
+  assert.equal(errorReport(new Error('private')).diagnostic, 'UNEXPECTED_ERROR');
 });

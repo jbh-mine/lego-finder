@@ -204,3 +204,25 @@ test('dispatch uses only the fixed endpoint, UTC slot and Actions credential; ne
   assert.deepEqual(await dispatch(), { state: 'rate_limited', status: 429, retry_seconds: 7200 });
   assert.equal((await state()).calls, 2);
 });
+
+test('only a confirmed first partial validation failure may retry before the dispatch cooldown', async () => {
+  await feed(manual, manual);
+  await tick(30, 'requested');
+  const status = { state: 'failed', lastErrorCode: 'SOURCE_INVALID', consecutiveFailures: 1, lastErrorAt: at(31), nextRetryAt: at(41) };
+  const failed = { ...completed, conclusion: 'failure' };
+  await feed(recovered, status, [failed]);
+  await tick(40, 'provider_hold');
+  for (const runs of [[], [{ ...failed, id: 123 }], [completed], [{ ...failed, run_attempt: 2 }]]) {
+    await feed(recovered, status, runs);
+    await tick(45, 'provider_hold');
+    assert.equal((await state()).calls, 1);
+  }
+  await feed(recovered, status, [failed], { state: 'requested', status: 200, id: '789' });
+  await tick(46, 'requested');
+  assert.equal((await state()).calls, 2);
+  await tick(61, 'requested');
+  assert.equal((await state()).calls, 2);
+  await feed(recovered, { ...recovered, lastSuccessAt: at(50), lastRecoverySuccessAt: at(50), lastRecoveryRunId: '789' }, [{ ...completed, id: 789 }]);
+  await tick(76, 'verified_recovery');
+  assert.equal((await state()).last_verified_run_id, '789');
+});

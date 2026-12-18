@@ -210,3 +210,31 @@ test('recovery input is bound through the environment and skipped refreshes stil
   assert.match(workflow, /if: steps\.refresh\.outputs\.changed != ''/);
   assert.match(workflow, /if \[\[ "\$CHANGED" != true \]\] && node scripts\/verify-content-publication\.cjs/);
 });
+
+test('first invalid funding response gets one guarded recheck and preserves catalog proof', async t => {
+  const options = await fixture(t);
+  const log = [];
+  const err = Object.assign(new Error(), {code:1,stderr:JSON.stringify({event:'content-source-error',errorCode:'SOURCE_INVALID',diagnostic:'MODEL_MISSING'})});
+  const fail = async name => { if (name === 'funding') throw err; };
+  const initial = await refreshContent({ ...options, now:()=>recoveryTime, recoveryId:'701', run:fail, log:x=>log.push(x) });
+  assert.equal(initial.report.sources.funding.nextRetryAt, at(recoveryTime + 600000));
+  assert.equal(initial.report.sources.funding.state, 'failed');
+  assert.equal(log.find(r=>r.source==='funding').diagnostic,'MODEL_MISSING');
+  const deferred = await refreshContent({ ...options, now:()=>recoveryTime+599999, recoveryId:'702', run:async()=>assert.fail('early') });
+  assert.equal(deferred.changed, false);
+  const next = await refreshContent({ ...options, now:()=>recoveryTime+600000, recoveryId:'703', run:fail });
+  assert.equal(next.report.sources.funding.nextRetryAt,at(recoveryTime+600000+6*HOUR));
+  assert.equal(next.report.sources.funding.state,'needs-action');
+  assert.equal(next.report.sources.catalog.lastRecoveryRunId,'701');
+});
+test('a supplied retry interval or a blocked source never takes the short recheck path', async t => {
+  for (const [errorCode,retryAfterSeconds] of [['SOURCE_INVALID',7200],['SOURCE_BLOCKED',0],['SOURCE_INVALID',86400]]) {
+    const options=await fixture(t);
+    const events=[];
+    const res=await refreshContent({ ...options, now:()=>recoveryTime, recoveryId:'704', log:row=>events.push(row),run:async name=>{
+      if(name==='funding') throw Object.assign(new Error(),{code:1,stderr:JSON.stringify({event:'content-source-error',errorCode,retryAfterSeconds,diagnostic:'unsafe response text'})});
+    }});
+    assert.equal(res.report.sources.funding.nextRetryAt,at(recoveryTime+Math.max(6*HOUR,retryAfterSeconds*1000)));
+    assert.equal(JSON.stringify(events).includes('unsafe response text'),false);
+  }
+});
