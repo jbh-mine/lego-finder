@@ -1,28 +1,37 @@
 # Brick Owl 일별 가격 관측과 추세 추정
 
-## 운영 검증 상태
+## 클라우드 운영 구성
 
-2026-12-18 무료 일반 계정에서 주문·재고·위시리스트 권한을 제외한 API 키를 발급하고, 보호된 PC 파일에만 저장했다. 공식 API로 정확한 제품 매핑과 GBP 가격 응답을 확인한 뒤 기존 `LEGOFinder-SupabaseCollector`를 활성화했다. 실제 예약 작업이 수집한 Titanic `10294-1` 새 상품 £659.76, Millennium Falcon `75192-1` 새 상품 £593.29·중고 £583.62의 6개월 평균을 Supabase에 2026-12-18 UTC 일별 관측 3건으로 저장했고 공개 API의 값·출처·수집 시각과 대조했다. Titanic 중고는 6개월 판매 집계가 없어 관측을 만들지 않았다. 카드 등록·구매·유료 서버는 사용하지 않았다.
+카드 등록·유료 서버 없이 기존 공개 GitHub 저장소의 표준 Ubuntu Actions에서 수집하고, 기존 Kuji Supabase의 LEGO 전용 영역에 저장한다. `collect-brickowl.yml`은 매시 17분과 수동 실행을 지원한다. PC가 꺼져 있어도 GitHub에서 독립 실행된다. 전체 예약 작업의 상태·실행 로그는 [Actions](https://github.com/jbh-mine/lego-finder/actions/workflows/collect-brickowl.yml)에서 확인한다.
 
-PC 작업은 매분 대기열을 확인하고 제품별 정상 가격 갱신은 24시간 간격이다. PC가 켜져 있고 해당 Windows 사용자가 로그인해 네트워크에 연결돼 있어야 새 자료가 쌓인다. PC가 꺼져도 Supabase에 저장된 관측은 유지된다. 첫날 자료로 미래 추세를 계산하지 않으며 최소 180일·6개 월 구간을 충족할 때만 추정이 열린다.
+고정 50개 등록 제한, 7일 미조회 제품의 추적 중단, 하루 200제품 예산을 제거했다. 희소가치 화면에서 조회한 정확한 제품 번호는 지속 갱신 목록에 남는다. 기존 비활성 목록도 복구한다. 자료의 정상 재조회 간격은 24시간이며 매시간 작업이 오래 대기한 제품부터 처리한다. 100개는 요청 한 번의 전송 크기일 뿐 전체 등록 수 제한이 아니다. 실행 시간 안에 남은 제품은 다음 작업이 계속 처리한다.
 
-실제 응답에서 확인한 제품 매핑 누락과 평균/최저·최고 소수 자릿수 차이를 수정했다. Rebrickable ID의 유효한 빈 결과에만 변종 번호를 그대로 유지한 `set_number` 재조회를 허용한다. 평균과 극값의 차이는 반올림 오차 £0.005까지만 허용하며 최저가 > 최고가나 그보다 큰 불일치는 계속 거부한다. 원본 가격은 바꾸지 않는다. 기존 배포는 `brickowl-price-rounding.sql` 후속 마이그레이션과 Edge v3 이상을 적용한다. LEGO 테이블의 RLS·service_role 전용 접근은 유지했다.
+## 전체 가격 자료와 캐시
 
-## 제공 범위
+[공식 API](https://www.brickowl.com/api_docs)의 `catalog/price_history_bulk?type=set`와 두 `catalog/id_list` 매핑을 사용한다. 2026-12-18 실제 인증으로 21,338개 가격 행과 정확한 Titanic·Millennium Falcon 매핑을 확인했다. CSV는 열 이름으로 파싱하며 원본 BOID·통화·새 상품/중고 분류를 유지한다. Rebrickable 매핑을 우선하고 비어 있을 때만 동일한 전체 세트 번호를 사용한다. 다중 매핑·형식 오류는 거부한다.
 
-[공식 API](https://www.brickowl.com/api_docs)의 `catalog/id_lookup`과 `catalog/price_history`를 사용한다. 정확한 Rebrickable 제품 변종을 우선 매핑하고, 유효한 빈 결과일 때만 동일한 전체 세트 번호로 재조회한다. 결과가 여러 개면 임의 선택하지 않는다. 공급자는 GBP로 새 상품/중고의 최근 6개월·2년 판매가격 집계와 현재 판매 호가를 제공하며 하루 한 번 갱신한다. 개별 거래의 날짜·주문번호·판매 건수는 제공되지 않는다. 날짜별 거래 원장으로 표시하거나 집계값을 과거 날짜별 거래로 펼치지 않는다.
+UTC 날짜별 공개 데이터 캐시를 GitHub Actions Cache에 저장한다. 같은 날짜의 다음 실행은 캐시를 재사용해 공급원 요청을 하지 않는다. 캐시가 없을 때 `user/quota`의 실제 잔여량을 검사한 뒤 가격 Bulk 1회와 ID 매핑 2회를 요청한다. 공식 한도는 Bulk 하루 6회, ID 목록 하루 100회다. 남은 횟수가 없거나 응답이 잘못됐으면 수집을 실패 처리하며 단건 API를 반복 호출하지 않는다. 캐시에는 가격과 공개 매핑만 있고 인증 키는 없다.
 
-가격 표시는 [약관](https://www.brickowl.com/terms)의 출처 링크·고유 User-Agent·호출 한도를 따른다. 웹페이지 자동 스크래핑, 이미지 수집, 상품 주문·재고·계정 쓰기는 수행하지 않는다. LEGO Finder는 거래를 중개하지 않는다. API 사용 가능 여부와 무료 키 권한은 해당 계정의 공식 발급 화면과 실제 인증 응답으로 확인해야 한다. 카드 등록·구매·유료 플랜 전환은 필요 조건으로 받아들이지 않는다.
+공급자는 GBP로 새 상품/중고의 최근 6개월·2년 판매가격 집계와 현재 판매 호가를 제공하며 하루 한 번 갱신한다. 개별 거래의 날짜·주문번호·판매 건수는 제공되지 않는다. 실제 수집일의 일별 집계를 저장하며 과거 날짜의 거래를 만들어 넣지 않는다. 평균과 극값의 반올림 오차 £0.005만 허용하고 원본 숫자는 유지한다. 표시 가격은 출처 링크와 함께 제공한다. [이용 조건](https://www.brickowl.com/terms)에 따른 고유 User-Agent와 요청 한도를 지키고 이미지 수집·웹 스크래핑·주문·재고 쓰기는 하지 않는다.
 
-## 비공개 설정과 운영
+## 비공개 설정과 배포
 
-기존 `server/market-api/.env`에서 `LEGO_SUPABASE_API_URL`과 `LEGO_COLLECTOR_TOKEN`을 재사용한다. 새 키는 같은 비공개 파일의 `BRICKOWL_API_KEY` 또는 Git에서 제외된 파일 `server/market-api/secrets/brickowl_api_key`에 보관하고 `BRICKOWL_API_KEY_FILE`로 경로를 설정한다. 파일 방식을 쓰면 비어 있는 값도 포함해 `BRICKOWL_API_KEY` 직접 설정을 삭제하거나 주석 처리해야 한다. 직접 값이 파일 설정보다 우선한다. 키를 채팅·로그·저장소·REACT_APP 변수·명령행 인수에 넣지 않는다. 키는 `api.brickowl.com`의 Authorization 헤더에만 전달한다.
+해당 저장소의 Actions Secrets 두 개를 사용한다.
 
-SQL·Edge 배포와 실제 인증 검증이 끝난 뒤 비공개 `.env`의 `BRICKOWL_COLLECTION_ENABLED=1`을 설정하면 기존 `LEGOFinder-SupabaseCollector`가 두 공급원을 독립적으로 실행한다. 기본값은 비활성화이며 준비되지 않은 API를 호출하지 않는다.
+- `BRICKOWL_API_KEY`: 기존 읽기용 Brick Owl 키.
+- `LEGO_COLLECTOR_TOKEN`: 기존 LEGO 전용 쓰기 인증 토큰. DB에는 해시만 보관한다.
 
-`brickowl-collector.mjs --once`는 heartbeat → 한 제품 임대 → 정확한 번호 매핑 → 가격 집계 조회 → 저장을 수행한다. 공개 API는 제품 조회 시 최근 사용 목록에 넣는다. 공식 단건 가격 API 한도는 하루 8,000회지만 무료 DB의 축적량과 호출량을 제한하기 위해 자체 수집 예산은 하루 200제품(임대 시도 포함)이다. 활성 제품은 최대 50개, 최근 조회 7일, 정상 갱신은 24시간 간격이다. 이력은 소스·통화·상품 상태를 분리해 UTC 하루 한 점씩 최대 1,095일 보관한다. 같은 날 재조회는 기존 관측을 갱신한다. 자료 없음은 null이며 0원 가격을 만들지 않는다.
+두 값은 사용자 승인 후 GitHub 공개키로 로컬 sealed-box 암호화해 저장했다. 평문을 소스·로그·명령행 인수·브라우저 번들에 넣지 않는다. 공개 API 주소는 기존 `MARKET_API_URL` 저장소 변수를 재사용한다. 워크플로는 기본 브랜치의 예약/수동 실행만 지원하고 PR 실행에는 키를 주입하지 않는다. 저장소 읽기 권한과 일반 무료 실행기만 사용하며 별도 유료 런너·캐시 증액·결제 설정은 사용하지 않는다.
 
-Supabase의 새 `owl_*` 테이블과 `lego_brickowl_dispatch` RPC는 기존 `lego_market` 안에 추가한다. RLS와 service_role 전용 접근을 사용하며 익명 직접 DB 접근은 허용하지 않는다. 기존 전용 수집기 토큰의 해시를 재사용한다. 기존 BrickLink 테이블과 다른 Kuji 데이터는 변경하지 않는다. DB 마이그레이션은 `supabase/brickowl.sql`, 새 HTTP 경로는 기존 Edge 함수의 `/v1/brickowl/` 아래다. 기존 프로젝트에 초기화 SQL을 재적용하지 않는다.
+기존 운영 DB에는 `supabase/brickowl-cloud.sql` 후속 마이그레이션과 새 Edge 코드를 적용한다. 신규 설치용 전체 구조는 `supabase/brickowl.sql`이다. 기존 프로젝트에 초기화 SQL을 재적용하지 않는다. `owl_*` 테이블의 RLS, service_role 전용 접근, 기존 관측과 다른 Kuji 데이터는 유지한다. `claim-batch`/`publish-batch`는 같은 전용 토큰으로만 접근하며 항목 전체 사전 검증·임대·일자 중복 방지를 수행한다.
+
+PC에서 복구 점검할 때는 `server/market-api/.env`와 기존 비공개 키 파일을 사용할 수 있다. 파일 방식을 쓰면 비어 있는 값도 포함해 `BRICKOWL_API_KEY` 직접 설정을 삭제하거나 주석 처리해야 한다. 클라우드 실제 저장을 확인한 뒤 PC 수집 작업을 비활성화해 중복 실행을 막는다.
+
+## 무료 운영의 범위
+
+등록 제품 수에 고정 제한을 두지 않지만 [Supabase 무료 DB·호출량](https://supabase.com/pricing)은 기존 Kuji와 공유한다. 이력은 현재 최대 1,095일이며 저장 용량이 무한하지 않다. 공급원에 없는 제품은 자료 없음으로 기록하고 7일 뒤 재확인한다. 데이터가 없는 상태를 0원 가격이나 거래 성공으로 만들지 않는다.
+
+[GitHub 예약 실행](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)은 혼잡 때 지연·누락될 수 있고 공개 저장소가 60일간 비활성 상태이면 중지될 수 있다. 화면에 마지막 클라우드 실행 시각·등록 수·갱신 대기 수를 표시하고 유효기간이 지난 가격은 오래된 자료로 표시한다. 실행 중지 시 Actions에서 워크플로를 다시 켜거나 수동 실행할 수 있다. 이는 실행 지연 없는 상시 서버나 무제한 무료 저장소를 보장하는 구성은 아니다.
 
 ## 추정 대상과 식
 

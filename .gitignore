@@ -36,3 +36,6 @@ yarn-error.log*
 *.sqlite-shm
 
 /server/market-api/secrets/
+
+# Public provider snapshots cached only for scheduled collection
+/server/market-api/.collector-cache/

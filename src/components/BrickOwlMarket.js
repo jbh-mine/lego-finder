@@ -14,7 +14,11 @@ const copy = {
     noSales: '이 상품 상태의 판매 가격 집계가 없습니다. 판매 호가는 별도로 표시합니다.',
     stale: '갱신 기한이 지났거나 재확인에 실패한 저장값입니다. 자동 추정은 보류합니다.',
     configured: '수집기 인증 키 설정이 확인됐습니다. 실제 수집 시각과 가격 응답을 함께 확인하세요.',
-    lastSeen: 'PC 마지막 연결', observed: '가격 집계 수집 시각', source: '출처: Brick Owl에서 가격 확인',
+    lastSeen: 'PC 마지막 연결', cloudLastSeen: '클라우드 수집기 마지막 실행', observed: '가격 집계 수집 시각', source: '출처: Brick Owl에서 가격 확인',
+    tracked: '자동 갱신 등록 제품', due: '갱신 대기 제품', productUnit: '개',
+    allProducts: '검색해 시세를 조회한 제품은 개수 제한 없이 자동 갱신 목록에 등록합니다. 제품마다 24시간 간격으로 순차 갱신합니다.',
+    cloudSchedule: 'PC가 꺼져 있어도 클라우드가 매시간 갱신 대기열을 확인합니다. 무료 환경의 예약 실행 지연이나 공급원 호출 한도로 갱신이 늦어질 수 있습니다.',
+    cloudOffline: '클라우드 수집기의 최근 실행을 확인하지 못했습니다. 예약 실행 상태와 마지막 가격 수집 시각을 확인하세요.',
     six: '6개월 판매가격 평균', two: '2년 판매가격 평균', ask: '현재 최저 판매 호가', range: '6개월 판매가격 범위', lots: '판매 중 lot 수',
     none: '자료 없음', history: '일별 가격 관측 이력', observations: '일별 관측', months: '월별 집계', days: '관측 기간', dayUnit: '일',
     historyNote: '실제 수집일부터 같은 상품 상태의 6개월 판매가격 평균을 하루 한 점 저장합니다. 거래별 날짜·거래 건수는 제공되지 않습니다. 같은 날 재조회는 한 점을 갱신합니다.',
@@ -35,7 +39,11 @@ const copy = {
     noSales: 'No sales-price aggregate is available for this condition. Asking offers remain separate.',
     stale: 'A saved value whose validity expired or recheck failed. Automatic estimates are paused.',
     configured: 'Collector credentials are configured. Also check actual collection time and price responses.',
-    lastSeen: 'PC last seen', observed: 'Price aggregate collected', source: 'Source: check prices on Brick Owl',
+    lastSeen: 'PC last seen', cloudLastSeen: 'Cloud collector last run', observed: 'Price aggregate collected', source: 'Source: check prices on Brick Owl',
+    tracked: 'Products registered for automatic updates', due: 'Products awaiting updates', productUnit: 'products',
+    allProducts: 'Products whose prices you look up are registered for automatic updates without a product-count cap. Products are refreshed in sequence every 24 hours.',
+    cloudSchedule: 'The cloud checks the update queue every hour, even while your PC is off. Free scheduled runs and provider quotas can delay updates.',
+    cloudOffline: 'No recent cloud collector run was confirmed. Check its scheduled runs and the last price collection time.',
     six: 'Six-month average sold price', two: 'Two-year average sold price', ask: 'Lowest current asking price', range: 'Six-month sold-price range', lots: 'Current asking lots',
     none: 'Unavailable', history: 'Daily price observations', observations: 'Daily observations', months: 'Monthly summaries', days: 'Observed span', dayUnit: 'days',
     historyNote: 'One observation of the same condition’s six-month average sold price per actual collection day. Individual sale dates and trade counts are not supplied. A same-day recheck updates that day’s point.',
@@ -51,6 +59,11 @@ const copy = {
 const nullablePrice = value => value === null || positiveOwlPrice(value);
 const nullableCount = value => value === null || (Number.isSafeInteger(value) && value >= 0 && value <= 2147483647);
 const nullableTimestamp = value => value === null || owlTimestamp(value);
+const validCollection = value => value && typeof value === 'object' && !Array.isArray(value) &&
+  Object.keys(value).length === 5 && ['trackedProducts', 'dueProducts', 'productLimit', 'refreshHours', 'scheduleMinutes'].every(key => Object.hasOwn(value, key)) &&
+  Number.isSafeInteger(value.trackedProducts) && value.trackedProducts >= 0 &&
+  Number.isSafeInteger(value.dueProducts) && value.dueProducts >= 0 && value.dueProducts <= value.trackedProducts &&
+  value.productLimit === null && value.refreshHours === 24 && value.scheduleMinutes === 60;
 // Brick Owl rounds averages to two decimals while extrema retain three.
 const PRICE_ROUNDING_TOLERANCE = 0.005 + 1e-9;
 const ordered = (value, min, max) => (min === null || max === null || min <= max) &&
@@ -65,6 +78,8 @@ export function validateBrickOwlResponse(data, expected, now = Date.now()) {
       data.history.some(row => !isBrickOwlHistoryRow(row, expected.condition, now, data.observedAt ? Date.parse(data.observedAt) : now)) ||
       !data.collector || typeof data.collector.online !== 'boolean' || typeof data.collector.configured !== 'boolean' ||
       !nullableTimestamp(data.collector.lastSeenAt) || !nullableTimestamp(data.collector.lastSuccessAt) ||
+      (Object.hasOwn(data.collector, 'mode') && !['pc', 'github-actions'].includes(data.collector.mode)) ||
+      (Object.hasOwn(data, 'collection') && !validCollection(data.collection)) ||
       !(data.errorCode === null || (typeof data.errorCode === 'string' && /^[A-Z_]{1,64}$/.test(data.errorCode)))) throw new Error('INVALID_RESPONSE');
   if (data.current !== null && (!data.current || PRICE_FIELDS.some(field => !nullablePrice(data.current[field])) ||
       COUNT_FIELDS.some(field => !nullableCount(data.current[field])))) throw new Error('INVALID_RESPONSE');
@@ -150,6 +165,8 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
   if (!validSet) return null;
   const data = result && result.key === key ? result.data : null;
   const error = failure && failure.key === key ? failure.code : null;
+  const cloud = data && data.collector.mode === 'github-actions';
+  const errorText = code => code === 'COLLECTOR_OFFLINE' && cloud ? text.cloudOffline : text.errors[code] || text.errors.CONNECTION_FAILED;
   const current = data && data.current;
   const stale = Boolean(data && data.current && data.observedAt && (error || data.errorCode || data.status === 'stale' || (data.expiresAt && Date.parse(data.expiresAt) <= clock)));
   const forecast = estimateBrickOwlGuide(data ? { ...data, status: stale ? 'stale' : data.status } : null, years, clock);
@@ -164,13 +181,17 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
       <option value="new">{text.new}</option><option value="used">{text.used}</option></select></label>{' '}
     <button type="button" style={field} disabled={!base || loading || clock < refreshAt} onClick={() => refresh.current?.()}>{loading ? text.loading : text.refresh}</button>
     {!base && <p role="status">{text.noServer}</p>}
-    {error && <p role="alert">{text.errors[error] || text.errors.CONNECTION_FAILED}</p>}
-    {data && data.errorCode && <p role="status">{text.errors[data.errorCode] || text.errors.CONNECTION_FAILED}</p>}
+    {error && <p role="alert">{errorText(error)}</p>}
+    {data && data.errorCode && <p role="status">{errorText(data.errorCode)}</p>}
     {data && data.status === 'pending' && !data.errorCode && <p role="status">{text.pending}</p>}
     {data && data.status === 'no-sales' && <p role="status">{text.noSales}</p>}
     {stale && <p role="status">{text.stale}</p>}
     {data && data.collector.configured && <p style={muted}>{text.configured}</p>}
-    {data && <p style={muted}>{text.lastSeen}: {time(data.collector.lastSeenAt)}<br />{text.observed}: {time(data.observedAt)}</p>}
+    {data && <p style={muted}>{cloud ? text.cloudLastSeen : text.lastSeen}: {time(data.collector.lastSeenAt)}<br />{text.observed}: {time(data.observedAt)}</p>}
+    {data && data.collection && <>
+      <p role="status">{text.tracked}: {data.collection.trackedProducts.toLocaleString()} {text.productUnit} · {text.due}: {data.collection.dueProducts.toLocaleString()} {text.productUnit}</p>
+      <p style={muted}>{text.allProducts}</p>{cloud && <p style={muted}>{text.cloudSchedule}</p>}
+    </>}
     <p><a href={source} target="_blank" rel="noopener noreferrer">{text.source}</a></p>
     {current && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
       {[['six', money(current.salesAverage6m)], ['two', money(current.salesAverage2y)], ['ask', money(current.askingMin)],

@@ -30,8 +30,22 @@ function validMetrics(value) {
 }
 function validateWorker(action, body, now) {
   let valid;
-  if (action === 'heartbeat') valid = fields(body, ['providerConfigured']) && typeof body.providerConfigured === 'boolean';
-  else if (action === 'claim') valid = fields(body, []);
+  if (action === 'heartbeat') valid =
+    (fields(body, ['providerConfigured']) || fields(body, ['providerConfigured', 'mode']) && ['pc', 'github-actions'].includes(body.mode)) &&
+    typeof body.providerConfigured === 'boolean';
+  else if (action === 'claim' || action === 'claim_batch') valid = fields(body, []);
+  else if (action === 'publish_batch') {
+    valid = fields(body, ['items']) && Array.isArray(body.items) && body.items.length > 0 && body.items.length <= 100;
+    if (valid) {
+      const sets = new Set(), leases = new Set();
+      for (const item of body.items) {
+        if (!object(item)) { valid = false; break; }
+        validateWorker(Object.hasOwn(item, 'errorCode') ? 'failure' : 'publish', item, now);
+        if (sets.has(item.setNum) || leases.has(item.leaseId.toLowerCase())) { valid = false; break; }
+        sets.add(item.setNum); leases.add(item.leaseId.toLowerCase());
+      }
+    }
+  }
   else {
     valid = typeof body.leaseId === 'string' && UUID.test(body.leaseId) && typeof body.setNum === 'string' && SET.test(body.setNum);
     if (action === 'failure') valid = valid && fields(body, ['leaseId', 'setNum', 'errorCode']) && FAILURES.has(body.errorCode);
@@ -41,6 +55,34 @@ function validateWorker(action, body, now) {
       fields(body.summary, ['new', 'used']) && validMetrics(body.summary.new) && validMetrics(body.summary.used);
   }
   if (!valid) fail(400, 'INVALID_REQUEST');
+}
+function validCollection(value) {
+  return fields(value, ['trackedProducts', 'dueProducts', 'productLimit', 'refreshHours', 'scheduleMinutes']) &&
+    Number.isSafeInteger(value.trackedProducts) && value.trackedProducts >= 0 &&
+    Number.isSafeInteger(value.dueProducts) && value.dueProducts >= 0 && value.dueProducts <= value.trackedProducts &&
+    value.productLimit === null && value.refreshHours === 24 && value.scheduleMinutes === 60;
+}
+function validateBatchResult(action, body, payload) {
+  if (action === 'claim_batch') {
+    if (!fields(body, ['jobs']) || !Array.isArray(body.jobs) || body.jobs.length > 100) return false;
+    const sets = new Set(), leases = new Set();
+    for (const job of body.jobs) {
+      if (!fields(job, ['leaseId', 'setNum', 'boid']) || typeof job.leaseId !== 'string' || !UUID.test(job.leaseId) ||
+          typeof job.setNum !== 'string' || !SET.test(job.setNum) || !(job.boid === null || typeof job.boid === 'string' && BOID.test(job.boid)) ||
+          sets.has(job.setNum) || leases.has(job.leaseId.toLowerCase())) return false;
+      sets.add(job.setNum); leases.add(job.leaseId.toLowerCase());
+    }
+  } else if (action === 'publish_batch') {
+    if (!fields(body, ['ok', 'results']) || body.ok !== true || !Array.isArray(body.results) || body.results.length !== payload.items.length) return false;
+    const expected = new Set(payload.items.map(item => item.setNum)), received = new Set();
+    for (const row of body.results) {
+      if (!(fields(row, ['setNum', 'ok']) || fields(row, ['setNum', 'ok', 'errorCode'])) || typeof row.ok !== 'boolean' ||
+          typeof row.setNum !== 'string' || !expected.has(row.setNum) || received.has(row.setNum) ||
+          (Object.hasOwn(row, 'errorCode') && (row.ok || typeof row.errorCode !== 'string' || !/^[A-Z_]{1,64}$/.test(row.errorCode)))) return false;
+      received.add(row.setNum);
+    }
+  }
+  return true;
 }
 async function readLimited(stream, maximum) {
   if (!stream) return '';
@@ -105,7 +147,7 @@ export function createOwlHandler({ rpc, now = Date.now, allowedOrigin = ORIGIN, 
         return send(204, null);
       }
       const url = new URL(request.url), path = pathOf(url.pathname);
-      const collector = /^\/v1\/brickowl\/collector\/(heartbeat|claim|publish|failure)$/.exec(path);
+      const collector = /^\/v1\/brickowl\/collector\/(heartbeat|claim|publish|failure|claim-batch|publish-batch)$/.exec(path);
       const market = /^\/v1\/brickowl\/market\/([^/]+)$/.exec(path);
       const method = collector ? 'POST' : path === '/v1/brickowl/health' || market ? 'GET' : null;
       if (!method) fail(404, 'NOT_FOUND');
@@ -119,7 +161,7 @@ export function createOwlHandler({ rpc, now = Date.now, allowedOrigin = ORIGIN, 
       let action, payload, workerDigest = null;
       if (collector) {
         if (url.searchParams.size) fail(400, 'INVALID_PARAMETER');
-        workerDigest = await digestOf(request); payload = await bodyOf(request); action = collector[1];
+        workerDigest = await digestOf(request); payload = await bodyOf(request); action = collector[1].replace('-', '_');
         validateWorker(action, payload, now());
       } else if (market) {
         if ([...url.searchParams.keys()].some(key => key !== 'condition') || url.searchParams.getAll('condition').length > 1) fail(400, 'INVALID_PARAMETER');
@@ -132,6 +174,9 @@ export function createOwlHandler({ rpc, now = Date.now, allowedOrigin = ORIGIN, 
       } else { if (url.searchParams.size) fail(400, 'INVALID_PARAMETER'); action = 'health'; payload = {}; }
       const result = await rpc(action, payload, workerDigest);
       if (!object(result) || !Number.isInteger(result.httpStatus) || result.httpStatus < 200 || result.httpStatus > 599 || result.httpStatus === 204 || !object(result.body)) fail(503, 'STORAGE_UNAVAILABLE', 30);
+      if (result.httpStatus < 300 && (!validateBatchResult(action, result.body, payload) ||
+          (Object.hasOwn(result.body, 'collection') && !validCollection(result.body.collection)) ||
+          (result.body.collector && Object.hasOwn(result.body.collector, 'mode') && !['pc', 'github-actions'].includes(result.body.collector.mode)))) fail(503, 'STORAGE_UNAVAILABLE', 30);
       return send(result.httpStatus, result.body);
     } catch (error) {
       const safe = error instanceof HttpError ? error : new HttpError(503, 'STORAGE_UNAVAILABLE', 30);

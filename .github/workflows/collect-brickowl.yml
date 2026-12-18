@@ -1,0 +1,49 @@
+name: Collect Brick Owl daily prices
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brickowl-cloud-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Select daily public-data cache
+        id: day
+        run: echo "utc=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore public catalog cache
+        uses: actions/cache/restore@v4
+        id: catalog
+        with:
+          path: server/market-api/.collector-cache
+          key: brickowl-set-data-v1-${{ steps.day.outputs.utc }}
+      - name: Collect all due searched products
+        working-directory: server/market-api
+        env:
+          BRICKOWL_API_KEY: ${{ secrets.BRICKOWL_API_KEY }}
+          LEGO_COLLECTOR_TOKEN: ${{ secrets.LEGO_COLLECTOR_TOKEN }}
+          LEGO_SUPABASE_API_URL: ${{ vars.MARKET_API_URL || 'https://lkiyqjjihattcoykgpnn.supabase.co/functions/v1/lego-market-api' }}
+          BRICKOWL_CACHE_DIR: .collector-cache
+          BRICKOWL_CLOUD_MAX_SECONDS: '1200'
+        run: node brickowl-cloud-collector.mjs
+      - name: Save public catalog cache
+        if: always() && steps.catalog.outputs.cache-hit != 'true' && hashFiles('server/market-api/.collector-cache/**/metadata.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: server/market-api/.collector-cache
+          key: brickowl-set-data-v1-${{ steps.day.outputs.utc }}

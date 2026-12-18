@@ -138,3 +138,93 @@ test('half-cent average rounding does not permit material mismatches or inverted
     assert.equal((await app.request('/v1/brickowl/collector/publish', post(body))).response.status, 200);
   }
 });
+
+test('heartbeat accepts legacy and explicit collector modes but never arbitrary host metadata', async () => {
+  const app = setup();
+  for (const body of [{ providerConfigured: true }, { providerConfigured: true, mode: 'pc' }, { providerConfigured: true, mode: 'github-actions' }]) {
+    assert.equal((await app.request('/v1/brickowl/collector/heartbeat', post(body))).response.status, 200);
+    assert.deepEqual(app.calls.at(-1), ['heartbeat', body, createHash('sha256').update(TOKEN).digest('hex')]);
+  }
+  for (const body of [{ providerConfigured: true, mode: 'untrusted-host' }, { providerConfigured: true, mode: null },
+    { providerConfigured: true, mode: 'github-actions', token: TOKEN }]) {
+    assert.equal((await app.request('/v1/brickowl/collector/heartbeat', post(body))).response.status, 400);
+  }
+  assert.equal(app.calls.length, 3);
+});
+
+test('authenticated batch claim maps the route to SQL and bounds exact returned jobs', async () => {
+  const calls = [], jobs = [{ leaseId: LEASE, setNum: '10294-1', boid: null }];
+  const app = setup({ rpc: async (...args) => { calls.push(args); return { httpStatus: 200, body: { jobs } }; } });
+  const unauthorized = await app.request('/v1/brickowl/collector/claim-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(unauthorized.response.status, 401);
+  assert.equal(calls.length, 0);
+  const result = await app.request('/v1/brickowl/collector/claim-batch', post({}));
+  assert.equal(result.response.status, 200); assert.deepEqual(result.body, { jobs });
+  assert.deepEqual(calls, [['claim_batch', {}, createHash('sha256').update(TOKEN).digest('hex')]]);
+  assert.equal((await app.request('/v1/brickowl/collector/claim-batch', post({ limit: 10000 }))).response.status, 400);
+  assert.equal(calls.length, 1);
+});
+
+test('batch publication accepts up to 100 validated snapshots or safe failures with private authentication', async () => {
+  const items = Array.from({ length: 100 }, (_, i) => ({ ...publish(), leaseId: 'e86d569d-7f5a-462a-a1ad-' + String(i).padStart(12, '0'), setNum: (10000 + i) + '-1' }));
+  items[99] = { leaseId: items[99].leaseId, setNum: items[99].setNum, errorCode: 'NOT_FOUND' };
+  const results = items.map(item => ({ setNum: item.setNum, ok: true })), calls = [];
+  const app = setup({ rpc: async (...args) => { calls.push(args); return { httpStatus: 200, body: { ok: true, results } }; } });
+  const result = await app.request('/v1/brickowl/collector/publish-batch', post({ items }));
+  assert.equal(result.response.status, 200); assert.deepEqual(result.body.results, results);
+  assert.deepEqual(calls, [['publish_batch', { items }, createHash('sha256').update(TOKEN).digest('hex')]]);
+  assert.ok(!JSON.stringify(calls).includes(TOKEN));
+});
+
+test('an invalid or duplicate batch item rejects the entire request before any SQL work', async () => {
+  const app = setup(), second = () => ({ ...publish(), leaseId: 'e86d569d-7f5a-462a-a1ad-03239f1e9451', setNum: '75192-1' });
+  const invalidTime = second(); invalidTime.observedAt = new Date(NOW - 300001).toISOString();
+  const invalidPrice = second(); invalidPrice.summary.new.salesAverage6m = 0;
+  const invalidFailure = { leaseId: second().leaseId, setNum: second().setNum, errorCode: TOKEN };
+  const invalidBodies = [{}, { items: [] }, { items: null }, { items: [null] }, { items: [[]] },
+    { items: [publish()], unsafe: true }, { items: [publish(), { ...second(), setNum: '10294-1' }] },
+    { items: [publish(), { ...second(), leaseId: LEASE.toUpperCase() }] }, { items: [publish(), invalidTime] },
+    { items: [publish(), invalidPrice] }, { items: [publish(), invalidFailure] },
+    { items: [publish(), { ...second(), summary: null }] }, { items: Array.from({ length: 101 }, publish) }];
+  for (const body of invalidBodies) {
+    assert.equal((await app.request('/v1/brickowl/collector/publish-batch', post(body))).response.status, 400);
+  }
+  assert.equal(app.calls.length, 0);
+  assert.equal((await app.request('/v1/brickowl/collector/publish-batch', {
+    ...post({ items: [publish()] }), headers: { ...post({}).headers, 'Content-Length': '1048577' },
+  })).response.status, 413);
+  assert.equal((await app.request('/v1/brickowl/collector/publish-batch', post({ items: [], padding: 'x'.repeat(1048576) }))).response.status, 413);
+  assert.equal(app.calls.length, 0);
+});
+
+test('invalid batch acknowledgments are not reported as collection success', async () => {
+  for (const body of [{ jobs: Array.from({ length: 101 }, () => ({ leaseId: LEASE, setNum: '10294-1', boid: null })) },
+    { jobs: [{ leaseId: LEASE, setNum: '10294-1', boid: '123-1' }] },
+    { jobs: [{ leaseId: LEASE, setNum: '10294-1', boid: null }, { leaseId: LEASE, setNum: '75192-1', boid: null }] }]) {
+    const app = setup({ rpc: async () => ({ httpStatus: 200, body }) });
+    assert.equal((await app.request('/v1/brickowl/collector/claim-batch', post({}))).response.status, 503);
+  }
+  for (const results of [[], [{ setNum: '75192-1', ok: true }], [{ setNum: '10294-1', ok: false, errorCode: TOKEN }],
+    [{ setNum: '10294-1', ok: true, errorCode: 'LEASE_EXPIRED' }]]) {
+    const app = setup({ rpc: async () => ({ httpStatus: 200, body: { ok: true, results } }) });
+    const result = await app.request('/v1/brickowl/collector/publish-batch', post({ items: [publish()] }));
+    assert.equal(result.response.status, 503); assert.ok(!JSON.stringify(result.body).includes(TOKEN));
+  }
+  const app = setup({ rpc: async () => ({ httpStatus: 200, body: { ok: true, results: [{ setNum: '10294-1', ok: false, errorCode: 'LEASE_EXPIRED' }] } }) });
+  assert.equal((await app.request('/v1/brickowl/collector/publish-batch', post({ items: [publish()] }))).response.status, 200);
+});
+
+test('public cloud collection metadata is optional for rollout and validated when supplied', async () => {
+  const collection = { trackedProducts: 77, dueProducts: 26, productLimit: null, refreshHours: 24, scheduleMinutes: 60 };
+  const resultBody = { collector: { mode: 'github-actions' }, collection };
+  const app = setup({ rpc: async () => ({ httpStatus: 200, body: resultBody }) });
+  const result = await app.request('/v1/brickowl/health');
+  assert.equal(result.response.status, 200); assert.deepEqual(result.body, resultBody);
+  for (const body of [{ ...resultBody, collector: { mode: 'secret-host' } }, { ...resultBody, collection: { ...collection, dueProducts: 78 } },
+    { ...resultBody, collection: { ...collection, trackedProducts: -1 } }, { ...resultBody, collection: { ...collection, productLimit: 50 } },
+    { ...resultBody, collection: { ...collection, scheduleMinutes: '60' } }, { ...resultBody, collection: null }]) {
+    const invalid = setup({ rpc: async () => ({ httpStatus: 200, body }) });
+    assert.equal((await invalid.request('/v1/brickowl/health')).response.status, 503);
+  }
+  assert.equal((await setup().request('/v1/brickowl/health')).response.status, 200);
+});

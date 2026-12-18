@@ -164,3 +164,64 @@ test.each([
     expect(() => validateBrickOwlResponse(fixture({ current }), expected, NOW)).not.toThrow();
   }
 });
+
+test('cloud collection shows uncapped registration and queue counts without a PC connection label', async () => {
+  global.fetch.mockResolvedValue(response(fixture({ collector: { ...fixture().collector, mode: 'github-actions' },
+    collection: { trackedProducts: 77, dueProducts: 26, productLimit: null, refreshHours: 24, scheduleMinutes: 60 } })));
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(screen.getByText(/클라우드 수집기 마지막 실행/)).toBeInTheDocument();
+  expect(screen.queryByText(/PC 마지막 연결/)).not.toBeInTheDocument();
+  expect(screen.getByText(/자동 갱신 등록 제품: 77 개/)).toHaveTextContent('갱신 대기 제품: 26 개');
+  expect(screen.getByText(/개수 제한 없이 자동 갱신 목록에 등록/)).toBeInTheDocument();
+  expect(screen.getByText(/PC가 꺼져 있어도 클라우드가 매시간/)).toHaveTextContent('예약 실행 지연이나 공급원 호출 한도');
+  expect(screen.getByRole('group', { name: '6개월 판매가격 평균' })).toHaveTextContent('£100.00');
+  expect(screen.getByText(/추정에 필요한 관측 이력이 아직 부족/)).toBeInTheDocument();
+});
+
+test('missing cloud runs are reported as cloud scheduling status and never as a PC login requirement', async () => {
+  global.fetch.mockResolvedValue(response(fixture({ status: 'pending', sourceUrl: null, observedAt: null, expiresAt: null, current: null, history: [],
+    collector: { online: false, configured: true, mode: 'github-actions', lastSeenAt: null, lastSuccessAt: null }, errorCode: 'COLLECTOR_OFFLINE',
+    collection: { trackedProducts: 77, dueProducts: 77, productLimit: null, refreshHours: 24, scheduleMinutes: 60 } })));
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(screen.getByText(/클라우드 수집기의 최근 실행을 확인하지 못했습니다/)).toBeInTheDocument();
+  expect(screen.queryByText(/PC 로그인·네트워크/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/PC 마지막 연결/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: '6개월 판매가격 평균' })).not.toBeInTheDocument();
+  expect(screen.getByText(/일별 관측: 0/)).toBeInTheDocument();
+});
+
+test('legacy responses without collection metadata retain the PC status during rollout', async () => {
+  const data = fixture();
+  expect(validateBrickOwlResponse(data, { setNum: '10294-1', condition: 'new' }, NOW)).toEqual(data);
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(screen.getByText(/PC 마지막 연결/)).toBeInTheDocument();
+  expect(screen.queryByText(/클라우드 수집기 마지막 실행/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/자동 갱신 등록 제품/)).not.toBeInTheDocument();
+});
+
+test('optional cloud mode and queue metadata must match the exact published contract', () => {
+  const expected = { setNum: '10294-1', condition: 'new' };
+  const collection = { trackedProducts: 1000, dueProducts: 234, productLimit: null, refreshHours: 24, scheduleMinutes: 60 };
+  const cloud = fixture({ collector: { ...fixture().collector, mode: 'github-actions' }, collection });
+  expect(validateBrickOwlResponse(cloud, expected, NOW)).toEqual(cloud);
+  for (const mode of [null, '', 'untrusted-host', 1]) {
+    expect(() => validateBrickOwlResponse(fixture({ collector: { ...fixture().collector, mode } }), expected, NOW)).toThrow('INVALID_RESPONSE');
+  }
+  for (const invalid of [null, [], {}, { ...collection, trackedProducts: -1 }, { ...collection, trackedProducts: Number.MAX_SAFE_INTEGER + 1 },
+    { ...collection, dueProducts: 1001 }, { ...collection, dueProducts: 0.5 }, { ...collection, productLimit: 50 },
+    { ...collection, refreshHours: '24' }, { ...collection, refreshHours: 25 }, { ...collection, scheduleMinutes: 0 },
+    { ...collection, nextRun: 'guaranteed' }]) {
+    expect(() => validateBrickOwlResponse(fixture({ collection: invalid }), expected, NOW)).toThrow('INVALID_RESPONSE');
+  }
+});
+
+test('cloud collection schedule and queue are also explained in English', async () => {
+  global.fetch.mockResolvedValue(response(fixture({ collector: { ...fixture().collector, mode: 'github-actions' },
+    collection: { trackedProducts: 1024, dueProducts: 512, productLimit: null, refreshHours: 24, scheduleMinutes: 60 } })));
+  render(<BrickOwlMarket {...props} lang="en" />); await flush();
+  expect(screen.getByText(/Cloud collector last run/)).toBeInTheDocument();
+  expect(screen.getByText(/Products registered for automatic updates: 1,024 products/)).toHaveTextContent('Products awaiting updates: 512 products');
+  expect(screen.getByText(/without a product-count cap/)).toBeInTheDocument();
+  expect(screen.getByText(/even while your PC is off/)).toHaveTextContent('provider quotas can delay updates');
+  expect(screen.queryByText(/PC last seen/)).not.toBeInTheDocument();
+});

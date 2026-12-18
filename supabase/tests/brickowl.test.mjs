@@ -29,6 +29,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../brickowl.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../brickowl-price-rounding.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../brickowl-cloud.sql', import.meta.url), 'utf8'));
 });
 after(async () => { if (db) await db.close(); });
 beforeEach(async () => { await db.exec('begin'); await db.query('update lego_market.settings set collector_token_hash=$1', [HASH]); });
@@ -166,29 +167,144 @@ test('expiry and provider failures preserve the dated last-good value without de
   assert.equal(response.current.salesAverage6m, 100); assert.equal(response.history.length, 1);
   assert.equal((await dispatch('claim')).body.job, null);
 });
-test('not-found backs off one day and unsafe error strings are never persisted', async () => {
+test('not-found backs off seven days and unsafe error strings are never persisted', async () => {
   const job = await claim();
   assert.equal((await dispatch('failure', { leaseId: job.leaseId, setNum: job.setNum, errorCode: 'SECRET' })).httpStatus, 400);
   assert.equal((await dispatch('failure', { leaseId: job.leaseId, setNum: job.setNum, errorCode: 'NOT_FOUND' })).httpStatus, 200);
-  const result = await db.query("select next_attempt_at>clock_timestamp()+interval '23 hours' as backed_off from lego_market.owl_watches");
+  const result = await db.query("select next_attempt_at>clock_timestamp()+interval '167 hours' as backed_off from lego_market.owl_watches");
   assert.equal(result.rows[0].backed_off, true);
   assert.equal((await dispatch('claim')).body.job, null);
 });
-test('watch capacity stays bounded, retained observations survive inactive watches, and old rows expire', async () => {
+test('every searched product stays tracked beyond fifty and after seven days without another visit', async () => {
   assert.equal((await dispatch('publish', published(await claim()))).httpStatus, 200);
-  for (let i = 1; i <= 55; i++) await watch(String(20000 + i) + '-1');
-  const result = await db.query('select (select count(*)::int from lego_market.owl_watches where active) as active,(select count(*)::int from lego_market.owl_watches) as all_watches');
-  assert.deepEqual(result.rows, [{ active: 50, all_watches: 51 }]);
-  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n, 2);
+  for (let i=1;i<=55;i++) await watch(String(20000+i)+'-1');
+  const counts=async()=>(await db.query('select (select count(*)::int from lego_market.owl_watches where active) as active,(select count(*)::int from lego_market.owl_watches) as all_watches')).rows;
+  assert.deepEqual(await counts(),[{active:56,all_watches:56}]);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,2);
   await db.exec("update lego_market.owl_watches set requested_at=clock_timestamp()-interval '8 days'; update lego_market.owl_observations set date=(clock_timestamp() at time zone 'UTC')::date-1095; select lego_market.owl_cleanup()");
-  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_watches')).rows[0].n, 0);
-  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n, 0);
+  assert.deepEqual(await counts(),[{active:56,all_watches:56}]);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,0);
+  const health=(await dispatch('health')).body;
+  assert.deepEqual(health.collection,{trackedProducts:56,dueProducts:55,productLimit:null,refreshHours:24,scheduleMinutes:60});
+  assert.deepEqual((await watch()).body.collection,health.collection);
 });
-test('our 200-product daily free-storage budget cannot be bypassed by more searches', async () => {
-  await dispatch('heartbeat', { providerConfigured: true }); await watch();
+
+test('product claims count activity without the former 200-product limit', async () => {
+  await dispatch('heartbeat',{providerConfigured:true}); await watch();
   await db.exec("update lego_market.owl_settings set quota_day=(clock_timestamp() at time zone 'UTC')::date,claims_today=200");
-  const result = await dispatch('claim');
-  assert.equal(result.httpStatus, 429); assert.equal(result.body.error.code, 'QUOTA_EXCEEDED');
-  assert.ok(result.body.retryAfterSeconds > 0);
-  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_watches where lease_id is not null')).rows[0].n, 0);
+  const result=await dispatch('claim');
+  assert.equal(result.httpStatus,200);assert.equal(result.body.job.setNum,'10294-1');
+  assert.equal((await db.query('select claims_today from lego_market.owl_settings')).rows[0].claims_today,201);
+  await db.exec("update lego_market.owl_watches set lease_id=null,leased_until=null,next_attempt_at=clock_timestamp(); update lego_market.owl_settings set quota_day=(clock_timestamp() at time zone 'UTC')::date-1,last_claim_at=null");
+  assert.equal((await dispatch('claim')).httpStatus,200);
+  assert.equal((await db.query('select claims_today from lego_market.owl_settings')).rows[0].claims_today,1);
+});
+
+test('cloud batches cover the complete queue while isolating outstanding leases', async () => {
+  await dispatch('heartbeat',{providerConfigured:true,mode:'github-actions'});
+  await db.exec("insert into lego_market.owl_watches(set_num,requested_at,next_attempt_at) select (30000+i)::text||'-1',clock_timestamp(),clock_timestamp()-interval '1 hour' from generate_series(1,205) i");
+  const one=(await dispatch('claim_batch')).body.jobs;
+  const two=(await dispatch('claim_batch')).body.jobs;
+  const three=(await dispatch('claim_batch')).body.jobs;
+  assert.deepEqual([one.length,two.length,three.length],[100,100,5]);
+  const all=[...one,...two,...three];
+  assert.equal(new Set(all.map(job=>job.setNum)).size,205);
+  assert.equal(new Set(all.map(job=>job.leaseId)).size,205);
+  assert.ok(all.every(job=>job.boid===null));
+  assert.deepEqual((await dispatch('claim_batch')).body.jobs,[]);
+  const state=(await dispatch('health')).body;
+  assert.equal(state.collection.trackedProducts,205);assert.equal(state.collection.dueProducts,0);assert.equal(state.collection.productLimit,null);
+  assert.equal((await db.query('select claims_today from lego_market.owl_settings')).rows[0].claims_today,205);
+});
+
+test('expired leases rejoin after products that were already waiting', async () => {
+  await dispatch('heartbeat',{providerConfigured:true});await watch('41001-1');await watch('41002-1');
+  await db.exec("update lego_market.owl_watches set next_attempt_at=clock_timestamp()-interval '2 hours' where set_num='41001-1'; update lego_market.owl_watches set next_attempt_at=clock_timestamp()-interval '1 hour' where set_num='41002-1'");
+  const first=(await dispatch('claim')).body.job;assert.equal(first.setNum,'41001-1');
+  const deferred=(await db.query("select next_attempt_at=leased_until and next_attempt_at>clock_timestamp()+interval '100 seconds' as deferred from lego_market.owl_watches where set_num='41001-1'")).rows[0];
+  assert.equal(deferred.deferred,true);
+  await db.exec("update lego_market.owl_watches set leased_until=clock_timestamp()-interval '1 second' where set_num='41001-1'; update lego_market.owl_settings set last_claim_at=null");
+  const second=(await dispatch('claim')).body.job;assert.equal(second.setNum,'41002-1');
+  assert.equal((await dispatch('publish',published(first))).httpStatus,409);
+  assert.equal((await dispatch('publish',published(second))).httpStatus,200);
+  await db.exec("update lego_market.owl_watches set next_attempt_at=clock_timestamp()-interval '1 second' where set_num='41001-1'; update lego_market.owl_settings set last_claim_at=null");
+  const retry=(await dispatch('claim')).body.job;
+  assert.equal(retry.setNum,'41001-1');assert.notEqual(retry.leaseId,first.leaseId);
+});
+
+test('batch publication reports each success, safe failure and expired lease', async () => {
+  await dispatch('heartbeat',{providerConfigured:true,mode:'github-actions'});
+  for(const id of ['51001-1','51002-1','51003-1'])await watch(id);
+  const jobs=(await dispatch('claim_batch')).body.jobs;assert.equal(jobs.length,3);
+  await db.query("update lego_market.owl_watches set leased_until=clock_timestamp()-interval '1 second' where set_num=$1",[jobs[2].setNum]);
+  const items=[published(jobs[0]),{leaseId:jobs[1].leaseId,setNum:jobs[1].setNum,errorCode:'NOT_FOUND'},published(jobs[2])];
+  const result=await dispatch('publish_batch',{items});assert.equal(result.httpStatus,200);
+  assert.deepEqual(result.body,{ok:true,results:[{setNum:jobs[0].setNum,ok:true},{setNum:jobs[1].setNum,ok:true},{setNum:jobs[2].setNum,ok:false,errorCode:'LEASE_EXPIRED'}]});
+  assert.equal((await watch(jobs[0].setNum)).body.history.length,1);
+  assert.equal((await watch(jobs[1].setNum)).body.errorCode,'NOT_FOUND');
+  assert.equal((await watch(jobs[2].setNum)).body.current,null);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,2);
+});
+
+test('invalid or duplicate batch envelopes cannot partly publish other prices', async () => {
+  await dispatch('heartbeat',{providerConfigured:true,mode:'github-actions'});await watch('52001-1');await watch('52002-1');
+  const jobs=(await dispatch('claim_batch')).body.jobs;
+  const good=published(jobs[0]);const bad=published(jobs[1]);bad.summary.new.salesAverage6m=-1;
+  assert.equal((await dispatch('publish_batch',{items:[good,bad]})).httpStatus,400);
+  assert.equal((await dispatch('publish_batch',{items:[]})).httpStatus,400);
+  assert.equal((await dispatch('publish_batch',{items:Array.from({length:101},()=>good)})).httpStatus,400);
+  assert.equal((await dispatch('publish_batch',{items:[good,{...published(jobs[1]),setNum:good.setNum}]})).httpStatus,400);
+  assert.equal((await dispatch('publish_batch',{items:[good,{...published(jobs[1]),leaseId:good.leaseId.toUpperCase()}]})).httpStatus,400);
+  assert.equal((await dispatch('publish_batch',{items:[good],extra:true})).httpStatus,400);
+  const future=published(jobs[1]);future.observedAt=new Date(Date.now()+120000).toISOString();
+  assert.equal((await dispatch('publish_batch',{items:[good,future]})).httpStatus,400);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,0);
+  assert.equal((await watch(jobs[0].setNum)).body.current,null);
+  assert.equal((await dispatch('publish_batch',{items:jobs.map(job=>published(job))})).httpStatus,200);
+});
+
+test('batch worker actions require the private token and reject unknown request fields', async () => {
+  await dispatch('heartbeat',{providerConfigured:true});await watch();
+  assert.equal((await dispatch('claim_batch',{},null)).httpStatus,401);
+  assert.equal((await dispatch('claim_batch',{},'b'.repeat(64))).httpStatus,401);
+  assert.equal((await dispatch('claim_batch',{limit:100})).httpStatus,400);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_watches where lease_id is not null')).rows[0].n,0);
+  const job=(await dispatch('claim_batch')).body.jobs[0];
+  assert.equal((await dispatch('publish_batch',{items:[published(job)]},null)).httpStatus,401);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,0);
+});
+
+test('cloud health permits hourly runs while legacy PC health keeps its shorter deadline', async () => {
+  for(const mode of [null,'other',12])assert.equal((await dispatch('heartbeat',{providerConfigured:true,mode})).httpStatus,400);
+  assert.equal((await dispatch('heartbeat',{providerConfigured:true,mode:'github-actions'})).httpStatus,200);
+  await db.exec("update lego_market.owl_settings set worker_last_seen_at=clock_timestamp()-interval '90 minutes'");
+  assert.equal((await dispatch('health')).body.collector.online,true);assert.equal((await dispatch('health')).body.collector.mode,'github-actions');
+  await db.exec("update lego_market.owl_settings set worker_last_seen_at=clock_timestamp()-interval '121 minutes'");
+  assert.equal((await dispatch('health')).body.collector.online,false);
+  await dispatch('heartbeat',{providerConfigured:true});assert.equal((await dispatch('health')).body.collector.mode,'pc');
+  await db.exec("update lego_market.owl_settings set worker_last_seen_at=clock_timestamp()-interval '6 minutes'");
+  assert.equal((await dispatch('health')).body.collector.online,false);
+});
+
+test('daily worker retention cleanup does not delete searched products or run on a public get', async () => {
+  assert.equal((await dispatch('publish',published(await claim()))).httpStatus,200);
+  await db.exec("update lego_market.owl_observations set date=(clock_timestamp() at time zone 'UTC')::date-1095; update lego_market.owl_watches set requested_at=clock_timestamp()-interval '60 days'; update lego_market.owl_settings set last_cleanup_at=null");
+  assert.equal((await watch()).body.history.length,0);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,2);
+  await dispatch('heartbeat',{providerConfigured:true,mode:'github-actions'});
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,0);
+  assert.deepEqual((await db.query('select active from lego_market.owl_watches')).rows,[{active:true}]);
+  assert.ok((await db.query('select last_cleanup_at from lego_market.owl_settings')).rows[0].last_cleanup_at);
+});
+
+test('additive cloud migration restores retired products while preserving prices and unrelated grants', async () => {
+  assert.equal((await dispatch('publish',published(await claim()))).httpStatus,200);
+  const saved=(await db.query('select * from lego_market.owl_observations order by condition')).rows;
+  await db.exec("update lego_market.owl_watches set active=false,requested_at=clock_timestamp()-interval '30 days'");
+  const migration=(await readFile(new URL('../brickowl-cloud.sql',import.meta.url),'utf8')).replace(/^begin;$/gm,'').replace(/^commit;$/gm,'');
+  await db.exec(migration);
+  assert.deepEqual((await db.query('select * from lego_market.owl_observations order by condition')).rows,saved);
+  assert.deepEqual((await db.query('select active from lego_market.owl_watches')).rows,[{active:true}]);
+  const unrelated=(await db.query("select has_function_privilege('anon','public.lego_brickowl_dispatch(text,jsonb,text)','execute') as public_rpc,has_table_privilege('authenticated','public.kuji_probe','select') as kuji_grant,(select count(*)::int from public.kuji_probe) as kuji_rows,(select count(*)::int from lego_market.scopes) as legacy_scopes")).rows[0];
+  assert.deepEqual(unrelated,{public_rpc:false,kuji_grant:true,kuji_rows:1,legacy_scopes:0});
 });
