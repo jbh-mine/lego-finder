@@ -103,3 +103,15 @@ test('inconsistent recovery metadata cannot link to a run or suppress overdue wa
   expect(screen.queryByRole('link', { name: 'Recovery run details' })).not.toBeInTheDocument();
   expect(screen.queryByText(/Recovery succeeded/)).not.toBeInTheDocument();
 });
+
+test('offers full workflow history alongside the scheduled filter in both languages', () => {
+  global.fetch = jest.fn(() => new Promise(() => {}));
+  const { rerender } = render(<ContentUpdateStatus />);
+  const history = 'https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml';
+  expect(screen.getByRole('link', { name: '전체 실행 기록' })).toHaveAttribute('href', history);
+  expect(screen.getByRole('link', { name: '예약 실행 기록' })).toHaveAttribute('href', history + '?query=event%3Aschedule');
+  expect(screen.getByText(/Supabase가 15분마다/)).toBeInTheDocument();
+  rerender(<ContentUpdateStatus lang="en" />);
+  expect(screen.getByRole('link', { name: 'All runs' })).toHaveAttribute('href', history);
+  expect(screen.getByText(/Supabase checks every 15 minutes/)).toBeInTheDocument();
+});
