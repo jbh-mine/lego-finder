@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { filterSets, getThemes } from '../utils/api';
+import { getCatalogMetadata } from '../utils/staticCatalog';
+import ContentUpdateStatus from '../components/ContentUpdateStatus';
 import { getCachedTranslation, translateName } from '../utils/translate';
 import { useLanguage } from '../contexts/LanguageContext';
 import SetCard from '../components/SetCard';
@@ -26,6 +28,20 @@ function NewProductsPage() {
 
   var sentinelRef = useRef(null);
   var curYearRef = useRef(selYear);
+  curYearRef.current = selYear;
+  var requestId = useRef(0);
+  var inFlight = useRef(null);
+  var yearState = useState([]); var catalogYears = yearState[0]; var setCatalogYears = yearState[1];
+
+  useEffect(function() {
+    var active = true;
+    getCatalogMetadata().then(function(metadata) {
+      if (active && Array.isArray(metadata.years)) setCatalogYears(metadata.years.filter(function(year) {
+        return Number.isInteger(year) && year >= curYear - 2 && year <= 2100;
+      }));
+    }).catch(function() { /* The update-status card reports source availability. */ });
+    return function() { active = false; requestId.current++; };
+  }, [curYear]);
 
   // Load themes on mount
   useEffect(function() {
@@ -90,8 +106,12 @@ function NewProductsPage() {
     return match ? parseInt(match[1], 10) : 0;
   };
 
-  // Fetch new products — ordered by set_num descending (newest first)
+  // Browse catalog-year entries in numeric product order; year is not a release date.
   var doFetch = useCallback(async function(year, pg, append) {
+    var requestKey = year + ':' + pg;
+    if (inFlight.current && inFlight.current.key === requestKey) return;
+    var currentRequest = ++requestId.current;
+    inFlight.current = { key: requestKey, id: currentRequest };
     setLoading(true);
     setError(null);
     try {
@@ -102,19 +122,21 @@ function NewProductsPage() {
         pageSize: PAGE_SIZE,
         ordering: '-set_num',
       });
+      if (currentRequest !== requestId.current || year !== curYearRef.current) return;
       if (append) {
-        setAllResults(function(prev) { return prev.concat(data.results); });
+        setAllResults(function(prev) { return Array.from(new Map(prev.concat(data.results).map(function(set) { return [set.set_num, set]; })).values()); });
       } else {
         setAllResults(data.results);
       }
       setTotalCount(data.count);
       setPage(pg);
-      setHasMore(data.results.length >= PAGE_SIZE);
+      setHasMore(data.next != null);
       setLoaded(true);
     } catch (err) {
-      setError(t('apiError'));
+      if (currentRequest === requestId.current && year === curYearRef.current) setError(t('apiError'));
     } finally {
-      setLoading(false);
+      if (inFlight.current && inFlight.current.id === currentRequest) inFlight.current = null;
+      if (currentRequest === requestId.current) setLoading(false);
     }
   }, [t]);
 
@@ -126,11 +148,11 @@ function NewProductsPage() {
     setHasMore(false);
     setLoaded(false);
     doFetch(selYear, 1, false);
-  }, [selYear]);
+  }, [selYear, doFetch]);
 
   // Infinite scroll
   useEffect(function() {
-    if (!sentinelRef.current) return;
+    if (!sentinelRef.current || typeof IntersectionObserver === 'undefined') return;
     var obs = new IntersectionObserver(function(entries) {
       if (entries[0].isIntersecting && hasMore && !loading && loaded) {
         doFetch(curYearRef.current, page + 1, true);
@@ -140,7 +162,7 @@ function NewProductsPage() {
     return function() { obs.disconnect(); };
   });
 
-  // Group by theme — sort by highest set_num in each group (newest first)
+  // Group by theme and numeric product number, without inferring release chronology.
   var themeGroups = useMemo(function() {
     if (allResults.length === 0) return [];
     var groups = {};
@@ -160,7 +182,7 @@ function NewProductsPage() {
         groups[themeId].maxSetNum = num;
       }
     });
-    // Sort theme groups by highest set_num descending (newest themes first)
+    // Numeric ordering stays stable across pagination.
     return Object.values(groups).sort(function(a, b) {
       return b.maxSetNum - a.maxSetNum;
     });
@@ -168,15 +190,15 @@ function NewProductsPage() {
 
   // Year options
   var yearOptions = [];
-  for (var y = curYear; y >= curYear - 2; y--) {
-    yearOptions.push(y);
-  }
+  for (var y = curYear; y >= curYear - 2; y--) yearOptions.push(y);
+  yearOptions = Array.from(new Set(yearOptions.concat(catalogYears))).sort(function(a, b) { return b - a; });
 
   // Header section
   var headerSection = React.createElement('div', { className: 'search-section' },
     React.createElement('div', { className: 'new-products-header' },
       React.createElement('h2', null, t('newProducts')),
       React.createElement('p', { className: 'new-products-desc' }, t('newProductsDesc')),
+      React.createElement(ContentUpdateStatus, { sources: ['catalog'], lang: lang }),
       React.createElement('div', { className: 'new-products-source-notice' },
         React.createElement('span', { className: 'new-products-source-icon' }, '\u2139\uFE0F'),
         React.createElement('span', { className: 'new-products-source-text' },
@@ -198,7 +220,7 @@ function NewProductsPage() {
             key: yr,
             className: 'new-year-tab' + (selYear === String(yr) ? ' active' : ''),
             onClick: function() { setSelYear(String(yr)); },
-          }, yr + t('yearSuffix') + ' ' + t('newLabel'));
+          }, yr + t('yearSuffix') + ' ' + t(yr > curYear ? 'newCatalogFuture' : 'newLabel'));
         })
       )
     )
@@ -251,6 +273,7 @@ function NewProductsPage() {
     resultsSection,
     loadingMore,
     emptyResults,
+    hasMore ? React.createElement('button', { type: 'button', disabled: loading, onClick: function() { doFetch(selYear, page + 1, true); } }, t('loadMoreProducts')) : null,
     React.createElement('div', { ref: sentinelRef, style: { height: 1, marginBottom: 40 } })
   );
 }

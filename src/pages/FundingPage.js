@@ -6,9 +6,10 @@ import SetCard from '../components/SetCard';
 import { Loading, ErrorMessage, EmptyState } from '../components/Loading';
 import bdpUpcomingData from '../data/bdpUpcoming.json';
 import FundingImage from '../components/FundingImage';
+import ContentUpdateStatus from '../components/ContentUpdateStatus';
 import { getFundingGallery, getFundingImagesUpdatedAt } from '../utils/fundingImages';
 
-var PAGE_SIZE = 40;
+var PAGE_SIZE = 200;
 
 // Status display order for upcoming cards (confirmed first, rumors last)
 var STATUS_ORDER = { confirmed: 0, reviewing: 1, rumor: 2 };
@@ -49,10 +50,8 @@ function FundingPage() {
   var s3 = useState('all'); var selSeries = s3[0]; var setSelSeries = s3[1];
   var s4 = useState([]); var allResults = s4[0]; var setAllResults = s4[1];
   var s5 = useState(0); var totalCount = s5[0]; var setTotalCount = s5[1];
-  var s6 = useState(1); var page = s6[0]; var setPage = s6[1];
   var s7 = useState(true); var loading = s7[0]; var setLoading = s7[1];
   var s8 = useState(null); var error = s8[0]; var setError = s8[1];
-  var s9 = useState(false); var hasMore = s9[0]; var setHasMore = s9[1];
   var s10 = useState(false); var loaded = s10[0]; var setLoaded = s10[1];
   var s11 = useState({}); var themeMap = s11[0]; var setThemeMap = s11[1];
   var s12 = useState({}); var themeNames = s12[0]; var setThemeNames = s12[1];
@@ -61,8 +60,11 @@ function FundingPage() {
   var s13 = useState('all'); var selYear = s13[0]; var setSelYear = s13[1];
   var s14 = useState(''); var searchName = s14[0]; var setSearchName = s14[1];
 
-  var sentinelRef = useRef(null);
-  var currentSeriesRef = useRef('all');
+  var requestId = useRef(0);
+  var requestContext = useRef('');
+  requestContext.current = [bdpParentId, selSeries, segment].join('|');
+  var phaseState = useState('all'); var selectedPhase = phaseState[0]; var setSelectedPhase = phaseState[1];
+  var roundState = useState('all'); var selectedRound = roundState[0]; var setSelectedRound = roundState[1];
 
   // Load themes and find BDP theme on mount.
   // Strategy:
@@ -88,7 +90,6 @@ function FundingPage() {
         var pg = 1; var more = true;
         var MAX_PAGES = 20; // safety bound — Rebrickable currently has <5 pages at size 200
         var PAGE_SIZE_THEMES = 200; // smaller than 1000 to be kinder to CORS proxies/timeouts
-        var pageFailures = 0;
 
         while (more && pg <= MAX_PAGES) {
           try {
@@ -99,7 +100,6 @@ function FundingPage() {
           } catch (pageErr) {
             console.error('[FundingPage] getThemes page ' + pg + ' failed:',
               pageErr && pageErr.message, pageErr && pageErr.response && pageErr.response.status);
-            pageFailures++;
             // If we already collected SOMETHING, break and use what we have.
             if (allThemes.length > 0) { more = false; break; }
             // Otherwise, give up the loop and rely on cache / error path below.
@@ -180,63 +180,40 @@ function FundingPage() {
     return themeMap[themeId] || (t('themePrefix') + ' ' + themeId);
   };
 
-  // Fetch BDP sets
-  var doFetch = useCallback(async function(themeId, pg, append) {
-    setLoading(true);
-    setError(null);
+  // Load the complete BDP result before filtering; local search must include
+  // products beyond the first page. Publish only a complete, consistent result.
+  var doFetch = useCallback(async function(themeId) {
+    var currentRequest = ++requestId.current, context = requestContext.current;
+    setLoading(true); setError(null);
     try {
-      var data = await filterSets({
-        themeId: themeId,
-        page: pg,
-        pageSize: PAGE_SIZE,
-        ordering: '-year',
-      });
-      if (append) {
-        setAllResults(function(prev) { return prev.concat(data.results); });
-      } else {
-        setAllResults(data.results);
+      var collected = new Map(), pg = 1, expectedCount = null;
+      while (true) {
+        var data = await filterSets({ themeId: themeId, page: pg, pageSize: PAGE_SIZE, ordering: '-year' });
+        if (currentRequest !== requestId.current || context !== requestContext.current) return;
+        if (!Array.isArray(data.results) || !Number.isSafeInteger(data.count) || data.count < 0) throw new Error('Invalid BDP catalog');
+        expectedCount = data.count;
+        var before = collected.size;
+        data.results.forEach(function(set) { collected.set(set.set_num, set); });
+        if (data.next == null) break;
+        if (collected.size === before || pg >= 1000) throw new Error('Incomplete BDP pagination');
+        pg++;
       }
-      setTotalCount(data.count);
-      setPage(pg);
-      setHasMore(data.results.length >= PAGE_SIZE);
-      setLoaded(true);
+      if (collected.size !== expectedCount) throw new Error('Incomplete BDP catalog');
+      setAllResults(Array.from(collected.values()));
+      setTotalCount(collected.size); setLoaded(true);
     } catch (err) {
-      console.error('[FundingPage] filterSets failed:',
-        err && err.message, err && err.response && err.response.status);
-      setError(t('apiError'));
+      if (currentRequest === requestId.current && context === requestContext.current) setError(t('apiError'));
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current && context === requestContext.current) setLoading(false);
     }
   }, [t]);
 
-  // Load sets when bdpParentId is found or series changes (released segment only)
   useEffect(function() {
-    if (segment !== 'released') return;
-    if (!bdpParentId) return;
-    currentSeriesRef.current = selSeries;
-    setAllResults([]);
-    setPage(1);
-    setHasMore(false);
-    setLoaded(false);
-    setSelYear('all');
-    setSearchName('');
-    var themeId = selSeries === 'all' ? bdpParentId : selSeries;
-    doFetch(themeId, 1, false);
-  }, [bdpParentId, selSeries, segment]);
-
-  // Infinite scroll (released segment only)
-  useEffect(function() {
-    if (segment !== 'released') return;
-    if (!sentinelRef.current) return;
-    var obs = new IntersectionObserver(function(entries) {
-      if (entries[0].isIntersecting && hasMore && !loading && loaded) {
-        var themeId = currentSeriesRef.current === 'all' ? bdpParentId : currentSeriesRef.current;
-        doFetch(themeId, page + 1, true);
-      }
-    }, { rootMargin: '300px' });
-    obs.observe(sentinelRef.current);
-    return function() { obs.disconnect(); };
-  });
+    if (segment !== 'released' || !bdpParentId) return undefined;
+    setAllResults([]); setLoaded(false); setSelYear('all'); setSearchName('');
+    doFetch(selSeries === 'all' ? bdpParentId : selSeries);
+    return function() { requestId.current++; };
+  }, [bdpParentId, selSeries, segment, doFetch]);
 
   // Extract available years from results
   var availableYears = useMemo(function() {
@@ -321,6 +298,18 @@ function FundingPage() {
     });
     return list;
   }, []);
+  var announcedRounds = Array.from(new Set(upcomingItems.map(function(item) { return item.round; })));
+  var visibleAnnouncements = upcomingItems.filter(function(item) {
+    return (selectedRound === 'all' || item.round === selectedRound) && (selectedPhase === 'all' || item.stage === selectedPhase);
+  });
+  var stageLabel = function(stage) {
+    return t({ closed: 'bdpStageClosed', funding: 'bdpStageFunding', upcoming: 'bdpStageUpcoming', reviewing: 'bdpStageReviewing' }[stage] || 'bdpStageUnknown');
+  };
+  var officialTime = function(value) {
+    return value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'ko-KR', {
+      timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short'
+    }).format(new Date(value)) + ' KST' : t('bdpDateUnannounced');
+  };
 
   var statusLabel = function(status) {
     if (status === 'confirmed') return t('bdpUpcomingStatusConfirmed');
@@ -349,11 +338,24 @@ function FundingPage() {
   var headerSection = React.createElement('div', { className: 'search-section' },
     React.createElement('div', { className: 'new-products-header' },
       React.createElement('h2', null, t('fundingProducts')),
+      React.createElement(ContentUpdateStatus, { sources: ['catalog', 'funding'], lang: lang }),
       React.createElement('p', { className: 'new-products-desc' },
         segment === 'upcoming' ? t('bdpUpcomingDesc').replace('{date}', bdpUpcomingData.meta.lastUpdated) : t('fundingDesc')
       )
     ),
     segmentTabs,
+    segment === 'upcoming' ? React.createElement('div', { className: 'funding-filter-row' },
+      React.createElement('label', null, t('bdpRoundFilter') + ' ', React.createElement('select', {
+        'aria-label': t('bdpRoundFilter'), value: selectedRound, onChange: function(event) { setSelectedRound(event.target.value); }
+      }, React.createElement('option', { value: 'all' }, t('allSeries')), announcedRounds.map(function(round) {
+        return React.createElement('option', { key: round, value: round }, round);
+      }))),
+      React.createElement('label', null, t('bdpPhaseFilter') + ' ', React.createElement('select', {
+        'aria-label': t('bdpPhaseFilter'), value: selectedPhase, onChange: function(event) { setSelectedPhase(event.target.value); }
+      }, React.createElement('option', { value: 'all' }, t('bdpStageAll')), ['upcoming', 'funding', 'closed', 'reviewing'].map(function(stage) {
+        return React.createElement('option', { key: stage, value: stage }, stageLabel(stage));
+      })))
+    ) : null,
     segment === 'released' ? React.createElement('div', { className: 'funding-info-notice' },
       React.createElement('span', { className: 'funding-info-icon' }, '\u2139\uFE0F'),
       React.createElement('span', null, t('fundingNotice'))
@@ -376,6 +378,7 @@ function FundingPage() {
       React.createElement('div', { className: 'funding-filter-year' },
         React.createElement('select', {
           className: 'funding-year-select',
+          'aria-label': t('allYears'),
           value: selYear,
           onChange: handleYearChange,
         },
@@ -393,6 +396,7 @@ function FundingPage() {
             value: searchName,
             onChange: handleSearchChange,
             placeholder: t('searchByName'),
+            'aria-label': t('searchByName'),
           }),
           searchName ? React.createElement('button', {
             type: 'button',
@@ -444,7 +448,7 @@ function FundingPage() {
 
   var upcomingSection = null;
   if (segment === 'upcoming') {
-    if (upcomingItems.length === 0) {
+    if (visibleAnnouncements.length === 0) {
       upcomingSection = React.createElement(EmptyState, {
         title: t('noResults'),
         message: t('bdpUpcomingEmpty')
@@ -462,7 +466,7 @@ function FundingPage() {
         React.createElement('circle', { cx: 44, cy: 16, r: 4, fill: 'currentColor' })
       );
 
-      var cards = upcomingItems.map(function(item) {
+      var cards = visibleAnnouncements.map(function(item) {
         var name = (lang === 'ko' && item.nameKo) ? item.nameKo : item.nameEn;
         var desc = (lang === 'ko' && item.descriptionKo) ? item.descriptionKo : (item.descriptionEn || '');
         var gallery = getFundingGallery(item);
@@ -543,14 +547,28 @@ function FundingPage() {
             React.createElement('td', null, '$' + item.estimatedUsd)
           ));
         }
+        if (item.setNum) specRows.push(React.createElement('tr', { key: 'set-number' },
+          React.createElement('th', null, t('bdpOfficialSetNumber')), React.createElement('td', null, item.setNum)));
+        if (item.officialPrices && Object.keys(item.officialPrices).length) {
+          specRows.push(React.createElement('tr', { key: 'official-price' }, React.createElement('th', null, t('bdpOfficialFundingPrice')),
+            React.createElement('td', null, Object.values(item.officialPrices).map(function(price) {
+              return new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'ko-KR', { style: 'currency', currency: price.currency }).format(price.value);
+            }).join(' / '))));
+        }
         specRows.push(React.createElement('tr', { key: 'crowdfunding' },
           React.createElement('th', null, t('bdpDetailCrowdfunding')),
           React.createElement('td', null,
             React.createElement('span', { className: 'bdp-detail-date-highlight' },
-              item.crowdfundingNote || item.expectedLaunchDate
+              item.fundingStartAt ? officialTime(item.fundingStartAt) + ' — ' + officialTime(item.fundingEndAt) : (item.crowdfundingNote || item.expectedLaunchDate || t('bdpDateUnannounced'))
             )
           )
         ));
+        if (item.productionStartAt) specRows.push(React.createElement('tr', { key: 'production' },
+          React.createElement('th', null, t('bdpProductionStart')), React.createElement('td', null, officialTime(item.productionStartAt))));
+        if (item.stage) specRows.push(React.createElement('tr', { key: 'official-phase' },
+          React.createElement('th', null, t('bdpPhaseFilter')), React.createElement('td', null, stageLabel(item.stage))));
+        if (item.lastVerifiedAt) specRows.push(React.createElement('tr', { key: 'verified' },
+          React.createElement('th', null, t('bdpLastVerified')), React.createElement('td', null, officialTime(item.lastVerifiedAt))));
         specRows.push(React.createElement('tr', { key: 'status' },
           React.createElement('th', null, t('bdpDetailStatus')),
           React.createElement('td', null,
@@ -615,7 +633,7 @@ function FundingPage() {
         );
       });
 
-      upcomingSection = React.createElement('div', { className: 'bdp-detail-list' }, cards);
+      upcomingSection = React.createElement('div', null, React.createElement('p', null, t('total') + ' ' + visibleAnnouncements.length + t('count')), React.createElement('div', { className: 'bdp-detail-list' }, cards));
     }
   }
 
@@ -637,15 +655,14 @@ function FundingPage() {
     segment === 'released' && error ? React.createElement(ErrorMessage, { message: error, onRetry: function() {
       if (bdpParentId) {
         var themeId = selSeries === 'all' ? bdpParentId : selSeries;
-        doFetch(themeId, 1, false);
+        doFetch(themeId);
       }
     }}) : null,
     resultsSection,
     upcomingSection,
     noFilterResults,
     loadingMore,
-    emptyResults,
-    segment === 'released' ? React.createElement('div', { ref: sentinelRef, style: { height: 1, marginBottom: 40 } }) : null
+    emptyResults
   );
 }
 

@@ -27,6 +27,9 @@
     "build": "react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
+    "fetch-funding": "node scripts/fetch-funding.js --apply",
+    "refresh-content": "node scripts/refresh-content.cjs",
+    "test:content": "node --test --test-concurrency=1 scripts/test/*.test.cjs",
     "fetch-catalog": "node scripts/fetch-catalog.js",
     "fetch-moc-reviews": "node scripts/fetch-moc-reviews.js"
   },

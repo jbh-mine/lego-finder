@@ -1,49 +1,575 @@
 {
   "schemaVersion": 1,
   "meta": {
-    "retrievedAt": "2026-10-16T05:14:16.679Z",
-    "source": "Official BrickLink Designer Program project galleries",
-    "note": "Images refreshed separately from the dated announcement text. Original project URLs and image URLs are retained for attribution."
+    "retrievedAt": "2026-12-18T06:59:31.896Z",
+    "source": "Official BrickLink Designer Program public project galleries",
+    "note": "SHA-256 verified cached bytes or newly validated official thumbnails; original source URLs retained."
   },
   "projects": {
+    "bdp-s12-5360": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/2028-wave-1/5360/The-Training-Ground",
+      "nameEn": "The Training Ground",
+      "images": [
+        {
+          "path": "images/funding/bdp-s12-5360-5302ae4ad88b68c7d01f.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4392/4392174.F04B6F7042AE2AE6.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 2279686,
+          "sha256": "5302ae4ad88b68c7d01fd50b893760acccf64e96c56b5154830308886e3d091e"
+        },
+        {
+          "path": "images/funding/bdp-s12-5360-c52062a6297234957121.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4392/4392176.C6F475BD8E804498.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1528256,
+          "sha256": "c52062a62972349571214d4f2be9036b0417c1fef08d056cae5d22e2d4585bfd"
+        },
+        {
+          "path": "images/funding/bdp-s12-5360-3f4f42a2c627d1c3a242.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4392/4392178.8C04AC56E5B10ACA.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1924636,
+          "sha256": "3f4f42a2c627d1c3a242ab4167c9b27f5633b984ba76d3341c198e537037b57f"
+        }
+      ]
+    },
+    "bdp-s12-5105": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/2028-wave-1/5105/Combine-Harvester-CH-01",
+      "nameEn": "Combine Harvester CH-01",
+      "images": [
+        {
+          "path": "images/funding/bdp-s12-5105-3a9a14bc9cc42bea6b45.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4384/4384914.799200E6F49994BE.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1120257,
+          "sha256": "3a9a14bc9cc42bea6b4567273a309c0b03060a30ddda9b246c24e920c8388e12"
+        },
+        {
+          "path": "images/funding/bdp-s12-5105-eeeab98f4ceed659ffbf.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4384/4384916.1A2D186AB2D134E0.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 2943971,
+          "sha256": "eeeab98f4ceed659ffbfbf950f042d8d1d30e507852165364372723594dca0f4"
+        },
+        {
+          "path": "images/funding/bdp-s12-5105-c20d265a8938282ddf61.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4384/4384918.2CFBC433471A1E8A.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1288281,
+          "sha256": "c20d265a8938282ddf6129e6fba25f8b6f310d15eef371de7809785dcce5d888"
+        }
+      ]
+    },
+    "bdp-s12-5322": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/2028-wave-1/5322/Armada-Galleon-Esperanza",
+      "nameEn": "Armada Galleon Esperanza",
+      "images": [
+        {
+          "path": "images/funding/bdp-s12-5322-d212974ff0a8b37d5ce9.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4389/4389529.F812477A8774960F.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1719538,
+          "sha256": "d212974ff0a8b37d5ce96fb8a39b6fa14ecb6e30e21ac527e4f45439664b910a"
+        },
+        {
+          "path": "images/funding/bdp-s12-5322-26f5e25e130ecbe9afba.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4408/4408464.EF495DE52656A4E9.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 2110250,
+          "sha256": "26f5e25e130ecbe9afba5334bc06f36224e37db369b682d7635b993bcf266353"
+        },
+        {
+          "path": "images/funding/bdp-s12-5322-a8d9fe1e2fa14cf59a5e.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4408/4408466.23220AD0C749B1E4.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 2300405,
+          "sha256": "a8d9fe1e2fa14cf59a5e879c603d6bcd0053a0f9214b129f3f2fd186d7c2f5ef"
+        }
+      ]
+    },
+    "bdp-s12-5372": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/2028-wave-1/5372/The-Twist-End",
+      "nameEn": "The Twist End",
+      "images": [
+        {
+          "path": "images/funding/bdp-s12-5372-fe4a8fcee6ef3cb63f7f.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4393/4393202.A98D36B9CB95AB2C.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1215068,
+          "sha256": "fe4a8fcee6ef3cb63f7fc93ec3273e3c73690bafb75e955bb1f6690cce40504f"
+        },
+        {
+          "path": "images/funding/bdp-s12-5372-74a670af19e0d797ad8d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4393/4393204.CB382D0562AF440A.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1152382,
+          "sha256": "74a670af19e0d797ad8dca837de8a1fbc6707e915546ba1f7419bdc27c6b1a04"
+        },
+        {
+          "path": "images/funding/bdp-s12-5372-c355844cc6a991989434.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4393/4393206.201EA9A847873A4A.png",
+          "mimeType": "image/jpeg",
+          "bytes": 869643,
+          "sha256": "c355844cc6a991989434f9a55ca0b9bfb79606efd991e5f00a9b5a4bf7ed7aef"
+        }
+      ]
+    },
+    "bdp-s12-5485": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/2028-wave-1/5485/Autumn-Lookout",
+      "nameEn": "Autumn Lookout",
+      "images": [
+        {
+          "path": "images/funding/bdp-s12-5485-9cd40674763351350793.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4402/4402354.E9636AB6404BAE04.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1509037,
+          "sha256": "9cd4067476335135079303a2f1f0aef9777ff4cc38df15e2ca1b601ef4f64e5d"
+        },
+        {
+          "path": "images/funding/bdp-s12-5485-097c1767d9ff3e8185a3.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4402/4402356.5D46E4BA5108013C.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1498026,
+          "sha256": "097c1767d9ff3e8185a35bdbd0431b638f57271cdf1d56d876ed3b0960335562"
+        },
+        {
+          "path": "images/funding/bdp-s12-5485-39859325c5fb54f59603.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4402/4402358.3A064154CEDD26FA.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1612832,
+          "sha256": "39859325c5fb54f5960354b8ad91a9fa0803e6e07fa954107f397de032f1ddf1"
+        }
+      ]
+    },
+    "bdp-s11-5027": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-11/5027/Royal-Nest",
+      "nameEn": "Royal Nest",
+      "images": [
+        {
+          "path": "images/funding/bdp-s11-5027-8a2e5d2b5b6ee9afd60d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4173/4173509.BF1BCF4472223EAA.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1757822,
+          "sha256": "8a2e5d2b5b6ee9afd60dd39831749c961c4995edc0731f46a42584d13985b1b3"
+        },
+        {
+          "path": "images/funding/bdp-s11-5027-f48b7da9886deeaff102.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4177/4177292.091580417A6DA37C.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1762575,
+          "sha256": "f48b7da9886deeaff1025f16d05589acc5adb4916accb316d53d3f4a47cbc3f4"
+        },
+        {
+          "path": "images/funding/bdp-s11-5027-08e5932565f5f06034c0.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4177/4177294.F000DFB94A904989.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1685595,
+          "sha256": "08e5932565f5f06034c003e0d9e3e9a35c68f2b75c1cc16fce984868ce063254"
+        }
+      ]
+    },
+    "bdp-s11-5077": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-11/5077/Lunar-Cargo-Train",
+      "nameEn": "Lunar Cargo Train",
+      "images": [
+        {
+          "path": "images/funding/bdp-s11-5077-a5e246471abd8eff92d5.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4174/4174322.5E9205121B56DA8F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1694031,
+          "sha256": "a5e246471abd8eff92d5d43d84fd68382fd13400f744154f017e077bd0dc0438"
+        },
+        {
+          "path": "images/funding/bdp-s11-5077-612d50b14a3297c88645.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4174/4174324.DB126E5DB7CD7858.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1738036,
+          "sha256": "612d50b14a3297c886454a71732270646f0172fe6c140b787a42aa4810cc9e5b"
+        },
+        {
+          "path": "images/funding/bdp-s11-5077-2ef140bbd34ffb4327a0.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4174/4174326.F49898F61CC9CD31.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1409974,
+          "sha256": "2ef140bbd34ffb4327a0f661277f523899eacffe22add64901cc10020cd95c23"
+        }
+      ]
+    },
+    "bdp-s11-4744": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-11/4744/Elven-Citadel",
+      "nameEn": "Elven Citadel",
+      "images": [
+        {
+          "path": "images/funding/bdp-s11-4744-a16eef60b4df91f438be.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4166/4166506.1BE3A485B0195A8A.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 2275976,
+          "sha256": "a16eef60b4df91f438be6893c59e61279891b8beb6c4eedd3038aa70a753af98"
+        },
+        {
+          "path": "images/funding/bdp-s11-4744-74faf3c175b3e019d028.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4166/4166605.DA92BCCD1C918140.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1668984,
+          "sha256": "74faf3c175b3e019d028e313a92607efde5d88f482b842ed55c1a271fad42df7"
+        },
+        {
+          "path": "images/funding/bdp-s11-4744-bbae6e2e900cf8527bff.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4166/4166510.1FE220A71E514F9F.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1544350,
+          "sha256": "bbae6e2e900cf8527bff6d6b6b07d95f740c7d757b74586bf5f6d260ac3dfedc"
+        }
+      ]
+    },
+    "bdp-s11-4924": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-11/4924/Le-Petit-Bouquet",
+      "nameEn": "Le Petit Bouquet",
+      "images": [
+        {
+          "path": "images/funding/bdp-s11-4924-a283011a59b58e534ea9.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4171/4171262.2CE1BC768F2EFE08.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1989240,
+          "sha256": "a283011a59b58e534ea952304f3321a1eec0589855a0c35c8f534ed29b3647de"
+        },
+        {
+          "path": "images/funding/bdp-s11-4924-cd8d72fede3baa17ccf0.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4172/4172077.2AC662AD3C305E7D.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1959329,
+          "sha256": "cd8d72fede3baa17ccf037a5a764dcc5b07eb3f1c755d0f58b293db67038ff59"
+        },
+        {
+          "path": "images/funding/bdp-s11-4924-afb12a383a705a6ed1d7.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4172/4172082.AA97313F52856C69.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1907911,
+          "sha256": "afb12a383a705a6ed1d76a290b687cbc7223eddb8d080f75e4271cccd8d81660"
+        }
+      ]
+    },
+    "bdp-s11-4462": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-11/4462/Village-Parlour",
+      "nameEn": "Village Parlour",
+      "images": [
+        {
+          "path": "images/funding/bdp-s11-4462-83ee17caf519fb10289c.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4140/4140527.D42FF515E1ABB40D.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1213178,
+          "sha256": "83ee17caf519fb10289c00c6a6058696ffb1e44801c813c1698466de072e8599"
+        },
+        {
+          "path": "images/funding/bdp-s11-4462-112c362d7d1a85e984bb.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4140/4140529.64574E60DE370323.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1041448,
+          "sha256": "112c362d7d1a85e984bb0a93e0103aea0c364cdba54b90ec35fe62f1d2c2f87e"
+        },
+        {
+          "path": "images/funding/bdp-s11-4462-3bbdb1af9387230b0367.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4140/4140531.91E00D31BDF2F7AE.png",
+          "mimeType": "image/jpeg",
+          "bytes": 531128,
+          "sha256": "3bbdb1af9387230b036767f2a907750a09fc7b1a6130350a9b3434d7c73f5e82"
+        }
+      ]
+    },
+    "bdp-s10-3681": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-10/3681/Wild-West-Train-Station",
+      "nameEn": "Wild West Train Station",
+      "images": [
+        {
+          "path": "images/funding/bdp-s10-3681-1c5c9807ab8571f045ff.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3969/3969594.FA08EFB9C53338F9.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1140073,
+          "sha256": "1c5c9807ab8571f045ff6a531bc8fbf5fc673ad44571b4d5940c4a91131d8cb1"
+        },
+        {
+          "path": "images/funding/bdp-s10-3681-d9ac15235432eb428579.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3969/3969596.DC3B767C90C2BAED.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1175648,
+          "sha256": "d9ac15235432eb428579a0c239b35ae591c511b95e26f516d8581af593ac2cc3"
+        },
+        {
+          "path": "images/funding/bdp-s10-3681-74303bb1ed0db7f232ae.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3969/3969598.EE885AE8958E551F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1070884,
+          "sha256": "74303bb1ed0db7f232aea8dda1442d1e950a8b31e655f68508bf90f8a51d45cf"
+        }
+      ]
+    },
+    "bdp-s10-4099": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-10/4099/Firehouse",
+      "nameEn": "Firehouse",
+      "images": [
+        {
+          "path": "images/funding/bdp-s10-4099-46ac877ee1a350303420.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4003/4003736.1169D0AFF20EBCBD.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1645423,
+          "sha256": "46ac877ee1a3503034203d2d38e7a8d4e2baf7065676e97647b7c5f72096e2bd"
+        },
+        {
+          "path": "images/funding/bdp-s10-4099-ebd67d00f822e3350f12.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4003/4003738.48DC5079B9948702.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1848152,
+          "sha256": "ebd67d00f822e3350f12553d81b52ef49f3844dc132a348008b560294a4d1773"
+        },
+        {
+          "path": "images/funding/bdp-s10-4099-337060263d8b7725ba60.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4003/4003740.C4F36EC60DF488CF.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1788899,
+          "sha256": "337060263d8b7725ba60274a3f1eb57b5196a81b5390ef4f2faf4746d5bcbc52"
+        }
+      ]
+    },
+    "bdp-s10-4005": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-10/4005/Space-Caf",
+      "nameEn": "Space Café",
+      "images": [
+        {
+          "path": "images/funding/bdp-s10-4005-32760b7d0396253212c3.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3994/3994803.414FAA04A77BBA85.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 286331,
+          "sha256": "32760b7d0396253212c3155b0919cb8b4db5f37b4321efc7a494d4829d678633"
+        },
+        {
+          "path": "images/funding/bdp-s10-4005-0c278150b99afe7748e4.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3994/3994805.AD22D7EF46FB60F5.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 192592,
+          "sha256": "0c278150b99afe7748e47998776c3bf59380d69aff2d3aacb11919fa963ffd44"
+        },
+        {
+          "path": "images/funding/bdp-s10-4005-488a7f6b7e0d34384d00.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3994/3994807.6FB3217E5B594FDC.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 235128,
+          "sha256": "488a7f6b7e0d34384d004f775897e51ca472dfcae3e775a9a9f91bddddef468b"
+        }
+      ]
+    },
+    "bdp-s10-4123": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-10/4123/The-Joust-Medieval-Tournament",
+      "nameEn": "The Joust (Medieval Tournament)",
+      "images": [
+        {
+          "path": "images/funding/bdp-s10-4123-5b8c4146280d56bc3b1d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4005/4005907.D2DB4A0727D4092C.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1680745,
+          "sha256": "5b8c4146280d56bc3b1d00d931b182679c827bc5e243c66c2bcb1efcdafdcbc9"
+        },
+        {
+          "path": "images/funding/bdp-s10-4123-3bdf75fd41894f3228fe.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4005/4005909.7B9C5E177B58166F.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1674281,
+          "sha256": "3bdf75fd41894f3228fe7d7d6f81c411ee64e50146bbf8c663a5afed59aeea64"
+        },
+        {
+          "path": "images/funding/bdp-s10-4123-ae5c05daebebfb63e988.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4005/4005911.065490A55129A11B.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1626933,
+          "sha256": "ae5c05daebebfb63e988e4743f838293db016ce82e036a08887a976c0ef92ac4"
+        }
+      ]
+    },
+    "bdp-s10-3997": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-10/3997/Kiosk",
+      "nameEn": "Kiosk",
+      "images": [
+        {
+          "path": "images/funding/bdp-s10-3997-4b46a2a5894885a513f0.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4010/4010144.C31C5C555FDC8E13.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 871282,
+          "sha256": "4b46a2a5894885a513f02b46674aaeac1fbe4153169ec57f8d8ea01a063401a7"
+        },
+        {
+          "path": "images/funding/bdp-s10-3997-495f7bee5426699d01a2.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4010/4010236.5E4A7C9B675648A5.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 840613,
+          "sha256": "495f7bee5426699d01a27e231ecb2b36503ea9be6d40db6e393925f687573e97"
+        },
+        {
+          "path": "images/funding/bdp-s10-3997-a2dc2e027664bb31848e.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4010/4010304.D0682EE72F29A925.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 1155127,
+          "sha256": "a2dc2e027664bb31848e7c7fd8f3af4c5ef2f8f38394adb88657a2701e14effc"
+        }
+      ]
+    },
+    "bdp-s9-3360": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-9/3360/Wild-West-Blacksmith",
+      "nameEn": "Wild West Blacksmith",
+      "images": [
+        {
+          "path": "images/funding/bdp-s9-3360-389196bb2ea885805a69.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366485.E9907EFCAFE32EAB.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 932401,
+          "sha256": "389196bb2ea885805a6946f23e19091438772a0d9664dee8108606cfb8c231ae"
+        },
+        {
+          "path": "images/funding/bdp-s9-3360-ae94161285ec779dcd7f.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366487.C6A4A19D49DFAD9F.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 726314,
+          "sha256": "ae94161285ec779dcd7f1e4f2795b72e830864cf27d057f2b5d74f7dd3e0724d"
+        },
+        {
+          "path": "images/funding/bdp-s9-3360-78f514bec433002836f5.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366489.B2760BA2CF540CE0.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 920651,
+          "sha256": "78f514bec433002836f56d0be3ce5fbf7c4d82cc99178b2916b03c32a3251fee"
+        }
+      ]
+    },
+    "bdp-s9-3378": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-9/3378/Fisherman-s-Village",
+      "nameEn": "Fisherman's Village",
+      "images": [
+        {
+          "path": "images/funding/bdp-s9-3378-b67c971e95f3263173bf.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366532.EE594D84506FA6D0.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 1013702,
+          "sha256": "b67c971e95f3263173bfec5e346ce1fda8834bee9df256767e6e7279b247c692"
+        },
+        {
+          "path": "images/funding/bdp-s9-3378-56f057ed1d9fef0ddb32.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366534.3874ECC532E08244.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 586523,
+          "sha256": "56f057ed1d9fef0ddb32bb7e93327a9e66ce0f3afba95a520fc16c3d8bb4a0f9"
+        },
+        {
+          "path": "images/funding/bdp-s9-3378-7dbfe47c182c2c7e46dc.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366536.B048A126BB176994.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 625168,
+          "sha256": "7dbfe47c182c2c7e46dcba108ef2c1d48a19cce4839228f63e2afe552bc679d7"
+        }
+      ]
+    },
+    "bdp-s9-3562": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-9/3562/Sleepy-Dragon-Inn",
+      "nameEn": "Sleepy Dragon Inn",
+      "images": [
+        {
+          "path": "images/funding/bdp-s9-3562-8eb9620c941f90feaef7.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366510.53CEA5E118DB6B1C.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 973198,
+          "sha256": "8eb9620c941f90feaef75c73832df3380046c3265753060e03803489cac4416d"
+        },
+        {
+          "path": "images/funding/bdp-s9-3562-f4ac8be5c14bfb8cbd9e.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366512.A0A78139C747F995.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 1007428,
+          "sha256": "f4ac8be5c14bfb8cbd9e9581f333f7533459997f92805063fe0d590fbfe65b85"
+        },
+        {
+          "path": "images/funding/bdp-s9-3562-081a4d8294b7f038e2e3.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366514.A930BF7BA6B310CD.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 821781,
+          "sha256": "081a4d8294b7f038e2e3575f77fac9ad52068e79044bbdacd9fc2ffbd33a1cff"
+        }
+      ]
+    },
+    "bdp-s9-3259": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-9/3259/Pumpkin-Patch",
+      "nameEn": "Pumpkin Patch",
+      "images": [
+        {
+          "path": "images/funding/bdp-s9-3259-1cb88739b2aac7123795.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366554.4F4565B7BE20CD6B.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 975800,
+          "sha256": "1cb88739b2aac7123795fd1b40af693dfe8898a725a80a578fecf4f9d83b414f"
+        },
+        {
+          "path": "images/funding/bdp-s9-3259-21587d79c7b06c44b67c.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366556.9B74A85F01F6BDBF.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 1169967,
+          "sha256": "21587d79c7b06c44b67cced8be2415ebe37d32b704fdfb099cab0e1fb04e10af"
+        },
+        {
+          "path": "images/funding/bdp-s9-3259-70ab6fd39f0011a92e25.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366558.AE4447A8C70D55FB.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 1183226,
+          "sha256": "70ab6fd39f0011a92e2589b980f601526f0cd717f5427a61f54a95a8b2b06971"
+        }
+      ]
+    },
+    "bdp-s9-3131": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-9/3131/Woodbrick-Freight-Depot",
+      "nameEn": "Woodbrick Freight Depot",
+      "images": [
+        {
+          "path": "images/funding/bdp-s9-3131-0a973c1a8b2d77c65076.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366566.9C182E7D319AAB9A.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 762314,
+          "sha256": "0a973c1a8b2d77c650764aee032f38eda3ceae3a14e50cad64574fe71db97943"
+        },
+        {
+          "path": "images/funding/bdp-s9-3131-eea3c1a9b800a68e706a.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366568.C4606F10ABBA8C73.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 650908,
+          "sha256": "eea3c1a9b800a68e706a7428ed7c6700afa92e1a95c531f8520fbeadd6f77f96"
+        },
+        {
+          "path": "images/funding/bdp-s9-3131-807e6a19594a35f51848.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4366/4366570.694FDD7646564392.jpeg",
+          "mimeType": "image/jpeg",
+          "bytes": 1082573,
+          "sha256": "807e6a19594a35f5184827ae4ddf420fabf03446fe3e59a5cee366cee60e543e"
+        }
+      ]
+    },
     "bdp-s8-01": {
       "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-8/2739/Brick-Railroad-Locomotive",
       "nameEn": "Brick Railroad Locomotive",
       "images": [
         {
-          "path": "images/funding/bdp-s8-01-01.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4188/4188027.605D7A6A7461A836.jpeg",
-          "mimeType": "image/jpeg",
-          "bytes": 362942,
-          "sha256": "77b5bf49535ea8bfbad052451f9ecce0e9f8f79b24aff2162dcbc6e03f6235f7"
-        },
-        {
-          "path": "images/funding/bdp-s8-01-02.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186524.C614FBA6F3091003.png",
+          "path": "images/funding/bdp-s8-01-498e4b02d5aac500b274.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186525.37448C0639C1DD9A.png",
           "mimeType": "image/jpeg",
           "bytes": 398100,
-          "sha256": "d2ec01ea6da6c2388fd9dc6058c97805089f66ec3b1368eddd59e8cec95a0c42"
+          "sha256": "498e4b02d5aac500b274ba4a9483d23d0e8e51ddfa83919540ef7255f8533785"
         },
         {
-          "path": "images/funding/bdp-s8-01-03.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187928.902BC4B0F8216728.jpeg",
+          "path": "images/funding/bdp-s8-01-5bfe04daa8b2040e6c6a.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4187/4187929.4B20E6468CA225BF.jpeg",
           "mimeType": "image/jpeg",
           "bytes": 261054,
-          "sha256": "de3aa79b9a8e62834b327a813839228fa3da6f977bc24ed44aedff20f31757d7"
+          "sha256": "5bfe04daa8b2040e6c6a20ea4225a34a2e4313636f750cb1f655cb843c3f20d6"
         },
         {
-          "path": "images/funding/bdp-s8-01-04.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186534.6EC95C1D6552B37F.png",
+          "path": "images/funding/bdp-s8-01-ce7d1d6e6fc8b16800a7.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186536.0A31290362476028.png",
           "mimeType": "image/jpeg",
           "bytes": 405651,
-          "sha256": "a4c29f6aebf1a7af386a882c299b364847a96b6f59032385a47f3e4c90fd81ba"
-        },
-        {
-          "path": "images/funding/bdp-s8-01-05.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186527.E98897CE9E5D9781.png",
-          "mimeType": "image/jpeg",
-          "bytes": 372406,
-          "sha256": "12c1c7ee15924cfaa410624c971b01e155048dc7c729f65aea5c31ba3a8a0aa3"
+          "sha256": "ce7d1d6e6fc8b16800a7454621097c60b0fd4bec402ccc97e8fc0ff70b3041e4"
         }
       ]
     },
@@ -52,39 +578,25 @@
       "nameEn": "Coconut Cape",
       "images": [
         {
-          "path": "images/funding/bdp-s8-02-01.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4188/4188022.C6C8D81B0B50D54A.jpeg",
-          "mimeType": "image/jpeg",
-          "bytes": 309291,
-          "sha256": "59f5c9c4f8a1b34f6128c2de97a42dc10e0caad1a1c717e11ca3b53d31dc17bd"
-        },
-        {
-          "path": "images/funding/bdp-s8-02-02.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186506.9210C0A9F7902FAE.png",
+          "path": "images/funding/bdp-s8-02-5fa815df56a34ae50f85.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186507.F95C7E0549DB2CCC.png",
           "mimeType": "image/jpeg",
           "bytes": 375362,
-          "sha256": "066c5a32bd618bf369f8479bbca96ed2f5aba9711cae94bc4131c9eec05188a9"
+          "sha256": "5fa815df56a34ae50f8511a6a8b298d1fd6754a4d3fc0c75e6f48b9e366a6695"
         },
         {
-          "path": "images/funding/bdp-s8-02-03.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187921.B37FD83C512BB1EB.jpeg",
+          "path": "images/funding/bdp-s8-02-311986dd5e747ba1b36d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4187/4187922.6409699264C6FDCF.jpeg",
           "mimeType": "image/jpeg",
           "bytes": 604400,
-          "sha256": "ecddfe77388fb8dbef82530f9fd868f7def7b868f83a6446b4693cf470507bd3"
+          "sha256": "311986dd5e747ba1b36d236d02bb31c7c4c032d6ca202101da9d183af6607864"
         },
         {
-          "path": "images/funding/bdp-s8-02-04.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186510.E271847EB5D8DEF2.png",
+          "path": "images/funding/bdp-s8-02-074366e1418216b29db1.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186511.560036F157E813AD.png",
           "mimeType": "image/jpeg",
           "bytes": 324212,
-          "sha256": "7f0ead79ca898b8d48dab76e994576110d59e73bcdb77e1050b2a79c8ccb0140"
-        },
-        {
-          "path": "images/funding/bdp-s8-02-05.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187923.5590CF835BD726D3.jpeg",
-          "mimeType": "image/jpeg",
-          "bytes": 842024,
-          "sha256": "c71761b9ccaa41dbd22234eb5e522a99bf175d93a49ee9de7654237ab37b4873"
+          "sha256": "074366e1418216b29db18de32bd102559295fce1b4597f9da36e4d25e60cecd4"
         }
       ]
     },
@@ -93,39 +605,25 @@
       "nameEn": "Dustmark Keep",
       "images": [
         {
-          "path": "images/funding/bdp-s8-03-01.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4188/4188013.B53A1CDCF9AFBC53.jpeg",
-          "mimeType": "image/jpeg",
-          "bytes": 447896,
-          "sha256": "d114d600790bbf988c61065cfd83e54ba3ff00205e52a8b0df4bf964545ed2bd"
-        },
-        {
-          "path": "images/funding/bdp-s8-03-02.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186577.16A945CFB4991A49.png",
+          "path": "images/funding/bdp-s8-03-129cb1b5639e4c755377.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186578.36367FBCDC1F6C4A.png",
           "mimeType": "image/jpeg",
           "bytes": 418660,
-          "sha256": "3eec085faed8e50d2f14c9b8550f0c5366818e54e23654896fa5b0b207b39317"
+          "sha256": "129cb1b5639e4c75537799385d880a2fce93b08343f4012930fd34ebd315d901"
         },
         {
-          "path": "images/funding/bdp-s8-03-03.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187892.8697E5C44BA26575.jpeg",
+          "path": "images/funding/bdp-s8-03-1e7a563bb0083da0a1b4.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4187/4187893.FCE66560B38C76DE.jpeg",
           "mimeType": "image/jpeg",
           "bytes": 462299,
-          "sha256": "e5bb635e3a647a03cb3e980eaaddae911c126f8259d077afe3cfd47cf973b714"
+          "sha256": "1e7a563bb0083da0a1b410335fef2ad522abb81b81c195f3ad2b3b86ff68499f"
         },
         {
-          "path": "images/funding/bdp-s8-03-04.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186579.59403320E281E1FB.png",
+          "path": "images/funding/bdp-s8-03-4781cf47475343f2183d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186580.B3E9E582CE9B0C79.png",
           "mimeType": "image/jpeg",
           "bytes": 440082,
-          "sha256": "0ddd6dca7c8e11500b494a7138d4f33ea439c0cfabdc0f615ec6203e90ff79a9"
-        },
-        {
-          "path": "images/funding/bdp-s8-03-05.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186581.891F495F8882A1D2.png",
-          "mimeType": "image/jpeg",
-          "bytes": 358029,
-          "sha256": "e7485057b80177bd3bafe2aba85465a5a972c61d71ef799f5a2d3887d2b47bee"
+          "sha256": "4781cf47475343f2183d4c7f78c71f30423a69cad231beffc81b0d290d7c87f1"
         }
       ]
     },
@@ -134,39 +632,25 @@
       "nameEn": "University of Science",
       "images": [
         {
-          "path": "images/funding/bdp-s8-04-01.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4188/4188018.29F098E8E7E44284.jpeg",
-          "mimeType": "image/jpeg",
-          "bytes": 460938,
-          "sha256": "eaaef7417f8919efed172b5bd693d835711e76671a1270e0b1630bced33ae9ae"
-        },
-        {
-          "path": "images/funding/bdp-s8-04-02.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186591.E293A5AF71451662.png",
+          "path": "images/funding/bdp-s8-04-44e40ef80c68cfae8e16.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186592.172DE4D98DF5DF74.png",
           "mimeType": "image/jpeg",
           "bytes": 456268,
-          "sha256": "742664bdb41490b5d1f44278a9ddacf37fde6776c42bc82f35588eae82d29591"
+          "sha256": "44e40ef80c68cfae8e165971d521e7f7934aa65fb0831a99d65cb604d583e864"
         },
         {
-          "path": "images/funding/bdp-s8-04-03.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186594.B7966176773B7A4D.png",
+          "path": "images/funding/bdp-s8-04-208bf461340e088ab8cb.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186596.32341107BBE6A5EC.png",
           "mimeType": "image/jpeg",
           "bytes": 388154,
-          "sha256": "efa4f438150da48c653bb0fc52ab61705d8b61fadb9f3b4f7cc913faac82148f"
+          "sha256": "208bf461340e088ab8cb170a8b948d2c425b3254c327ab01790165f2cbb7cb7c"
         },
         {
-          "path": "images/funding/bdp-s8-04-04.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187896.71A40DC4D8F1EF35.jpeg",
+          "path": "images/funding/bdp-s8-04-0c274cf05a4fb318cc39.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4187/4187897.4B6119A59C83CE91.jpeg",
           "mimeType": "image/jpeg",
           "bytes": 561348,
-          "sha256": "5eed36e8236fe46a6078521bb546ce2dd13da3a6299cdac8f459c797bf503ef7"
-        },
-        {
-          "path": "images/funding/bdp-s8-04-05.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187898.EA7B96FA4BBA5659.jpeg",
-          "mimeType": "image/jpeg",
-          "bytes": 533556,
-          "sha256": "8e417e32479ab1376c5fed6ff4b819d0949d5b9eec773bd181237a115a96decb"
+          "sha256": "0c274cf05a4fb318cc399d6ffe97e730e72713be64b28e30901f636ddfc3a405"
         }
       ]
     },
@@ -175,39 +659,970 @@
       "nameEn": "Hot Air Balloon",
       "images": [
         {
-          "path": "images/funding/bdp-s8-05-01.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4188/4188020.F55D7E4552A66908.jpeg",
-          "mimeType": "image/jpeg",
-          "bytes": 4207879,
-          "sha256": "840dc1365ff67502dab86455d5c5ab25c1c82398fd754d03ae3b12975f719f70"
-        },
-        {
-          "path": "images/funding/bdp-s8-05-02.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186529.7D9EBC76BCE0E078.png",
+          "path": "images/funding/bdp-s8-05-0acc8be64edbe0310dab.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186531.4E809B47E6FB520E.png",
           "mimeType": "image/jpeg",
           "bytes": 253108,
-          "sha256": "66174b09b84ead1d8453185718effacd65b7414b2bec1bcdb995bfbc2e035192"
+          "sha256": "0acc8be64edbe0310daba4709167c938dffe1aa40a51f6ab54cb5ac4326358a2"
         },
         {
-          "path": "images/funding/bdp-s8-05-03.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4186/4186532.CC1854E80A60070D.png",
+          "path": "images/funding/bdp-s8-05-71702f4a524fc0c0fadc.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4186/4186535.942085D211F2AFAF.png",
           "mimeType": "image/jpeg",
           "bytes": 248439,
-          "sha256": "04175c28f73f6a78b50f2a24634c6ece9f61fa15dda165cdad753dfd37596493"
+          "sha256": "71702f4a524fc0c0fadc6462f1f266e590f91c973d2f3dd6ace7974c48283fd1"
         },
         {
-          "path": "images/funding/bdp-s8-05-04.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187911.E6CB20311CB5D1F3.jpeg",
+          "path": "images/funding/bdp-s8-05-15205cb87b5b0cc53722.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/4187/4187912.A177E0A28B430B01.jpeg",
           "mimeType": "image/jpeg",
           "bytes": 393745,
-          "sha256": "a68bb67fa29ae58c0c5637f3f39715a386619145ec7ce11fc34381469b244e99"
+          "sha256": "15205cb87b5b0cc53722643ae76ca43b9a01856874c38d4387092d1a2113094b"
+        }
+      ]
+    },
+    "bdp-s7-2609": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-7/2609/Privateer-Frigate-Fortuna",
+      "nameEn": "Privateer Frigate Fortuna",
+      "images": [
+        {
+          "path": "images/funding/bdp-s7-2609-1d0822f13d6a7a4a2bb8.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955179.E8E011DED28AF9A0.png",
+          "mimeType": "image/jpeg",
+          "bytes": 912205,
+          "sha256": "1d0822f13d6a7a4a2bb809a6cfd3b5aa4af729fa9d7ef7455fecc19b39dffcba"
         },
         {
-          "path": "images/funding/bdp-s8-05-05.jpg",
-          "sourceUrl": "https://file.bricklink.info/19/4187/4187913.AE8CEF7C97114E7B.jpeg",
+          "path": "images/funding/bdp-s7-2609-9e7a001d2676455118c1.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955181.4A389676B79B6238.png",
           "mimeType": "image/jpeg",
-          "bytes": 420792,
-          "sha256": "c49c21921e7d7535a4e2c59803597b0cf61ff6f7827db03f07ad611bdb33a08a"
+          "bytes": 984022,
+          "sha256": "9e7a001d2676455118c168c92074b2482fa166296effaa2e4e1cdc05a07a17f4"
+        },
+        {
+          "path": "images/funding/bdp-s7-2609-0e459d6205595b408272.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955183.2810D2F42D15294F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 747923,
+          "sha256": "0e459d6205595b40827246f30e6f65fdf217ec0023063fe111d44800ac92e7ba"
+        }
+      ]
+    },
+    "bdp-s7-2226": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-7/2226/W-A-L-T",
+      "nameEn": "W.A.L.T.",
+      "images": [
+        {
+          "path": "images/funding/bdp-s7-2226-c2da4ec50d3a253f1486.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955243.7D181CCE33CC188E.png",
+          "mimeType": "image/jpeg",
+          "bytes": 671013,
+          "sha256": "c2da4ec50d3a253f14862d0ef83420c84136b813487869f10dc23f8209c2cd66"
+        },
+        {
+          "path": "images/funding/bdp-s7-2226-c70b54aa4be0fb7d05d1.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955245.DA74DE34D7511E99.png",
+          "mimeType": "image/jpeg",
+          "bytes": 728267,
+          "sha256": "c70b54aa4be0fb7d05d11fdcd1255996307b956ff7923452fbc65a189c0c7695"
+        },
+        {
+          "path": "images/funding/bdp-s7-2226-6668e152a9eebcc38805.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955247.A43C7CF2749CC694.png",
+          "mimeType": "image/jpeg",
+          "bytes": 578283,
+          "sha256": "6668e152a9eebcc388051337c99d9f9b10645efd79568a33c62f1a6281c8e437"
+        }
+      ]
+    },
+    "bdp-s7-2667": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-7/2667/Sushi-Restaurant",
+      "nameEn": "Sushi Restaurant",
+      "images": [
+        {
+          "path": "images/funding/bdp-s7-2667-3dc30d4ad42f1d93b4e4.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955211.C8561AE9B52DA3F4.png",
+          "mimeType": "image/jpeg",
+          "bytes": 751840,
+          "sha256": "3dc30d4ad42f1d93b4e41e655c65c98a13abae9741ba880fe917e3a17bcb3185"
+        },
+        {
+          "path": "images/funding/bdp-s7-2667-06bb67ddf70a604660f5.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955213.A2D1D14CDF2FA6B8.png",
+          "mimeType": "image/jpeg",
+          "bytes": 743103,
+          "sha256": "06bb67ddf70a604660f5bff71f02ae73fe2ecabb1d5d6a0fe3f0f21e86294053"
+        },
+        {
+          "path": "images/funding/bdp-s7-2667-c352c5710b7e3583d97e.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955215.04FE0CEA0AE1E9C5.png",
+          "mimeType": "image/jpeg",
+          "bytes": 640204,
+          "sha256": "c352c5710b7e3583d97eaad46da61310cb084d5ef1b9fb2f489848de0e240bf9"
+        }
+      ]
+    },
+    "bdp-s7-2557": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-7/2557/Alchemist-s-Shop",
+      "nameEn": "Alchemist's Shop",
+      "images": [
+        {
+          "path": "images/funding/bdp-s7-2557-f624d8c6b6fc73103dd7.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955253.121F398A54E908D2.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1463938,
+          "sha256": "f624d8c6b6fc73103dd78fd55a463378163680f0058665e4d1bde68fef9368cf"
+        },
+        {
+          "path": "images/funding/bdp-s7-2557-7507c691ea96f94f89dd.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955255.9B560BC63613FD7B.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1377279,
+          "sha256": "7507c691ea96f94f89ddb4908bed0d4d4bc927f95c6328187b574ebad25b5d20"
+        },
+        {
+          "path": "images/funding/bdp-s7-2557-87f16fb3ca6976d6afbb.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955257.B8FA30B42540ACE8.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1302302,
+          "sha256": "87f16fb3ca6976d6afbb714b2490825216fb00e453aab495bfa50428c9d0b1cd"
+        }
+      ]
+    },
+    "bdp-s7-2447": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-7/2447/Antique-Collection",
+      "nameEn": "Antique Collection",
+      "images": [
+        {
+          "path": "images/funding/bdp-s7-2447-3eca38598f6500810c73.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955228.308B90D84D54DA56.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1234055,
+          "sha256": "3eca38598f6500810c737f9911ac81c70bf9b24ec385435042b3bc55e910e710"
+        },
+        {
+          "path": "images/funding/bdp-s7-2447-ebead032e14b1da7a007.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955230.BE946AFB0BA4DB7D.png",
+          "mimeType": "image/jpeg",
+          "bytes": 993617,
+          "sha256": "ebead032e14b1da7a0072964ea87691ab0a1d06175c08b5b99cb600666636193"
+        },
+        {
+          "path": "images/funding/bdp-s7-2447-a5f801073da3cdaaa8ea.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3955/3955232.D81CFA3E1E2654A5.png",
+          "mimeType": "image/jpeg",
+          "bytes": 1026140,
+          "sha256": "a5f801073da3cdaaa8ead6c08dae7b5b4311e5faa293bebef36e6db11a5dd053"
+        }
+      ]
+    },
+    "bdp-s6-1905": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-6/1905/Off-road-Adventure",
+      "nameEn": "Off-road Adventure",
+      "images": [
+        {
+          "path": "images/funding/bdp-s6-1905-ba8cb9d8d3c9d88b06b6.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737206.AF3948DD68399ACD.png",
+          "mimeType": "image/jpeg",
+          "bytes": 260677,
+          "sha256": "ba8cb9d8d3c9d88b06b6f7c0b6c546427656661132366fe39aa5c9705ea69342"
+        },
+        {
+          "path": "images/funding/bdp-s6-1905-f57a8a3840b206f5cb49.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737208.9D0681D609FD6274.png",
+          "mimeType": "image/jpeg",
+          "bytes": 247711,
+          "sha256": "f57a8a3840b206f5cb49a21c700367f62ae459e5d2af6f647b6f3375bbc1a538"
+        },
+        {
+          "path": "images/funding/bdp-s6-1905-be4830ef9ec3c3c25095.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737210.CEA73DBDD055B49B.png",
+          "mimeType": "image/jpeg",
+          "bytes": 202912,
+          "sha256": "be4830ef9ec3c3c250955b3cb356243910e61b9c660cca93f0d729bd91b29666"
+        }
+      ]
+    },
+    "bdp-s6-1860": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-6/1860/The-Art-Factory",
+      "nameEn": "The Art Factory",
+      "images": [
+        {
+          "path": "images/funding/bdp-s6-1860-3d13b6880872c80cba84.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737160.5BCE88260E79E2D7.png",
+          "mimeType": "image/jpeg",
+          "bytes": 241811,
+          "sha256": "3d13b6880872c80cba84a9e54d36374ac55e49c94605bd6ef4b0fd450b713941"
+        },
+        {
+          "path": "images/funding/bdp-s6-1860-3c48802c596480037b90.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737162.318AF54B58F3257C.png",
+          "mimeType": "image/jpeg",
+          "bytes": 238143,
+          "sha256": "3c48802c596480037b907c02f8ebdc159501a2a9bf9abfa8c8d84612fbacd17c"
+        },
+        {
+          "path": "images/funding/bdp-s6-1860-0c3bd98cc36c7b7ae565.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737164.A607D5AC405EF3AB.png",
+          "mimeType": "image/jpeg",
+          "bytes": 176172,
+          "sha256": "0c3bd98cc36c7b7ae5650d5e26cf32c7a843b6ce992cc0a64cb1cf69a7038634"
+        }
+      ]
+    },
+    "bdp-s6-2022": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-6/2022/Gold-Mine-Expedition",
+      "nameEn": "Gold Mine Expedition",
+      "images": [
+        {
+          "path": "images/funding/bdp-s6-2022-4fbc0b70b0e2fa349e85.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737136.FB208BB58830F907.png",
+          "mimeType": "image/jpeg",
+          "bytes": 208318,
+          "sha256": "4fbc0b70b0e2fa349e85f8c7ee7197781d6512f9619a456226edee6262a69b0a"
+        },
+        {
+          "path": "images/funding/bdp-s6-2022-5eaff4ab979313c8fc72.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737138.7B827987669F4F0C.png",
+          "mimeType": "image/jpeg",
+          "bytes": 195067,
+          "sha256": "5eaff4ab979313c8fc7242c797a32d06ecb6d5465dc38a005d312a934fcc2eb2"
+        },
+        {
+          "path": "images/funding/bdp-s6-2022-f73870ccbd075c1ebdef.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737140.3F3392639B27E50F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 200612,
+          "sha256": "f73870ccbd075c1ebdef1ea61e4f3dd62f930e6398a6a37e4e95041f2dddf3d3"
+        }
+      ]
+    },
+    "bdp-s6-2123": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-6/2123/Outlaw-Forest-Den",
+      "nameEn": "Outlaw Forest Den",
+      "images": [
+        {
+          "path": "images/funding/bdp-s6-2123-3b12dd9bc3f454d23785.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737067.4D50DE18A5AEC567.png",
+          "mimeType": "image/jpeg",
+          "bytes": 183629,
+          "sha256": "3b12dd9bc3f454d23785e47a546c53c930436081d0347e184d374ca3ff9460b7"
+        },
+        {
+          "path": "images/funding/bdp-s6-2123-f447a61af27c1eff3481.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737071.37BEBCFAA8820D6D.png",
+          "mimeType": "image/jpeg",
+          "bytes": 187984,
+          "sha256": "f447a61af27c1eff3481fb077b66dcc2fa4eff8a851f83da85bf068d27431263"
+        },
+        {
+          "path": "images/funding/bdp-s6-2123-f0764f3867a1a993f059.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737073.DCA20343568D208E.png",
+          "mimeType": "image/jpeg",
+          "bytes": 162369,
+          "sha256": "f0764f3867a1a993f059aa823df9d4126bedf461e4682b161ec1d4b50687ae0c"
+        }
+      ]
+    },
+    "bdp-s6-2109": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-6/2109/Sequoia-Tree-Trail",
+      "nameEn": "Sequoia Tree Trail",
+      "images": [
+        {
+          "path": "images/funding/bdp-s6-2109-b5875a3874f5bd19c601.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737094.D65079B9A6A763B9.png",
+          "mimeType": "image/jpeg",
+          "bytes": 192191,
+          "sha256": "b5875a3874f5bd19c6017f00fc940967a729c5de7a7f347b96234311e2a161a3"
+        },
+        {
+          "path": "images/funding/bdp-s6-2109-58367e67f54aa7ab8f84.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737096.BF2678D69917BD0F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 177967,
+          "sha256": "58367e67f54aa7ab8f8492f2952c63e4bf5906f05e41c9ca370b4b5ea7732645"
+        },
+        {
+          "path": "images/funding/bdp-s6-2109-ae06e04ce7519ad3b881.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3737/3737098.DFDB2BC116453B77.png",
+          "mimeType": "image/jpeg",
+          "bytes": 151795,
+          "sha256": "ae06e04ce7519ad3b881a2bfd3d579fe4d2e0247d8d0ae61f932946f2fe15473"
+        }
+      ]
+    },
+    "bdp-s5-1797": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-5/1797/The-Thieves-of-Tortuga",
+      "nameEn": "The Thieves of Tortuga",
+      "images": [
+        {
+          "path": "images/funding/bdp-s5-1797-bebdc3e7812106a7f9cd.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524084.8CA6D998570BF7BA.png",
+          "mimeType": "image/jpeg",
+          "bytes": 172301,
+          "sha256": "bebdc3e7812106a7f9cd62be89a3bcaffd9755237b6e24e38158dcee3b7a7110"
+        },
+        {
+          "path": "images/funding/bdp-s5-1797-03cf8404e413adbcafed.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524086.3A0553D0BF790559.png",
+          "mimeType": "image/jpeg",
+          "bytes": 149493,
+          "sha256": "03cf8404e413adbcafed00f12b68d64341ca9a29b22e574e0ac66923fdb00f62"
+        },
+        {
+          "path": "images/funding/bdp-s5-1797-6c87dad04d18948ed694.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524088.68017E7253AA4997.png",
+          "mimeType": "image/jpeg",
+          "bytes": 200404,
+          "sha256": "6c87dad04d18948ed694e62ce2447dbdc49102c4dbd8c1676f6ef69c7b8747d9"
+        }
+      ]
+    },
+    "bdp-s5-1768": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-5/1768/Mushroom-Village",
+      "nameEn": "Mushroom Village",
+      "images": [
+        {
+          "path": "images/funding/bdp-s5-1768-4766152f329659192e25.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524064.B1D10787AA4E712B.png",
+          "mimeType": "image/jpeg",
+          "bytes": 246058,
+          "sha256": "4766152f329659192e25feb66a514b34a1025812275dfc18162eb7e3968646b6"
+        },
+        {
+          "path": "images/funding/bdp-s5-1768-a20d98746c9233904040.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524066.A787EAF317C60154.png",
+          "mimeType": "image/jpeg",
+          "bytes": 276135,
+          "sha256": "a20d98746c9233904040438e976011b83090600c407cbf83d97efe5e42c9f0b4"
+        },
+        {
+          "path": "images/funding/bdp-s5-1768-fdc9a998233978c31f1f.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524068.18456690CC91318E.png",
+          "mimeType": "image/jpeg",
+          "bytes": 264992,
+          "sha256": "fdc9a998233978c31f1f1242a315a633a924738d59f69a831259dd8eef2b58da"
+        }
+      ]
+    },
+    "bdp-s5-1688": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-5/1688/Antique-Shop",
+      "nameEn": "Antique Shop",
+      "images": [
+        {
+          "path": "images/funding/bdp-s5-1688-8067374644527c5e28bf.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524120.5EE5CE8A4D7375BB.png",
+          "mimeType": "image/jpeg",
+          "bytes": 209718,
+          "sha256": "8067374644527c5e28bf6506cce5ffe5b2ebabbb0871aa2efcd2ee23edff1139"
+        },
+        {
+          "path": "images/funding/bdp-s5-1688-531e4203c329ed991966.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524122.211443E3CDF7FAC8.png",
+          "mimeType": "image/jpeg",
+          "bytes": 177102,
+          "sha256": "531e4203c329ed991966380fc0f106cf012a94d11b62006f34ba8b672d798630"
+        },
+        {
+          "path": "images/funding/bdp-s5-1688-d1f4852f6afbbb1524bc.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524124.302807056A8F15C5.png",
+          "mimeType": "image/jpeg",
+          "bytes": 228882,
+          "sha256": "d1f4852f6afbbb1524bc1eeb92e2e199452a37370afccb131e7b7763f3042e1a"
+        }
+      ]
+    },
+    "bdp-s5-1821": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-5/1821/Adventure-in-Transylvania",
+      "nameEn": "Adventure in Transylvania",
+      "images": [
+        {
+          "path": "images/funding/bdp-s5-1821-e3a040b8c87cf90285ce.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524043.A30F82DD583840BE.png",
+          "mimeType": "image/jpeg",
+          "bytes": 247781,
+          "sha256": "e3a040b8c87cf90285cefcade6dc533adddc58a604d2eb8566d86fa28580aec0"
+        },
+        {
+          "path": "images/funding/bdp-s5-1821-c0f4d2c59cdc20c10074.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524045.A312ECB663CAB47F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 201637,
+          "sha256": "c0f4d2c59cdc20c1007448dce764f32e477f09ef37af140111c1f65239eaf635"
+        },
+        {
+          "path": "images/funding/bdp-s5-1821-91d1441f384848065b22.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524047.E843E8197EE6AFB2.png",
+          "mimeType": "image/jpeg",
+          "bytes": 164569,
+          "sha256": "91d1441f384848065b22d8fc96d4be4a9e0a6798f4ea8c70cc482335bf1db28c"
+        }
+      ]
+    },
+    "bdp-s5-1710": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-5/1710/Popcorn-Wagon",
+      "nameEn": "Popcorn Wagon",
+      "images": [
+        {
+          "path": "images/funding/bdp-s5-1710-5660f9b6e00ca5c8338b.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524103.E2109879419958CE.png",
+          "mimeType": "image/jpeg",
+          "bytes": 194320,
+          "sha256": "5660f9b6e00ca5c8338b732accd1283c838a0b8b3985701a54feeea726ba21c9"
+        },
+        {
+          "path": "images/funding/bdp-s5-1710-948cba280d0bcb36070d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524105.8A25AD0CBDB933E8.png",
+          "mimeType": "image/jpeg",
+          "bytes": 196386,
+          "sha256": "948cba280d0bcb36070d4d441f42912c9c37f51510dc061ec71d083d66fc1371"
+        },
+        {
+          "path": "images/funding/bdp-s5-1710-3a46bddea4614519b5fb.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3524/3524107.BFF8313CC7E71C12.png",
+          "mimeType": "image/jpeg",
+          "bytes": 227697,
+          "sha256": "3a46bddea4614519b5fbfb608343fe6ce1245acbef530b04f0cdf61778f4b49a"
+        }
+      ]
+    },
+    "bdp-s4-1376": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-4/1376/Merchant-Boat",
+      "nameEn": "Merchant Boat",
+      "images": [
+        {
+          "path": "images/funding/bdp-s4-1376-292e22e324dab9928d26.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318105.D23F345D594CD7BF.png",
+          "mimeType": "image/jpeg",
+          "bytes": 152841,
+          "sha256": "292e22e324dab9928d2661ace48bb4dbfb2e1213015066866b2684b95e83cbbd"
+        },
+        {
+          "path": "images/funding/bdp-s4-1376-8fa193ed0131af0fd7b9.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318107.F734EB7793D8EA35.png",
+          "mimeType": "image/jpeg",
+          "bytes": 140274,
+          "sha256": "8fa193ed0131af0fd7b9c5c419b030adebc374e28093a4709b6ab6d5cb77098b"
+        },
+        {
+          "path": "images/funding/bdp-s4-1376-041f6f99f3ae85e93dc5.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3370/3370984.6289EEF62DA8D0FA.png",
+          "mimeType": "image/jpeg",
+          "bytes": 132040,
+          "sha256": "041f6f99f3ae85e93dc5c9804956e21cc0be711d27032ff6504ae5cffee70ebc"
+        }
+      ]
+    },
+    "bdp-s4-1184": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-4/1184/Wild-West-Train",
+      "nameEn": "Wild West Train",
+      "images": [
+        {
+          "path": "images/funding/bdp-s4-1184-a03403ec617792bc9a87.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318113.CF812AFCA81B491A.png",
+          "mimeType": "image/jpeg",
+          "bytes": 148544,
+          "sha256": "a03403ec617792bc9a879797db5ee220da076ccb91e32dbbbc2002c0713a2bbf"
+        },
+        {
+          "path": "images/funding/bdp-s4-1184-35318599b7d8ab178beb.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318115.E133361727E8DF3C.png",
+          "mimeType": "image/jpeg",
+          "bytes": 208287,
+          "sha256": "35318599b7d8ab178bebd32bd7dea093517cd7963de60db287903582aa23619c"
+        },
+        {
+          "path": "images/funding/bdp-s4-1184-f47d13512fcd8db77d30.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318117.370AD1C26D478301.png",
+          "mimeType": "image/jpeg",
+          "bytes": 153532,
+          "sha256": "f47d13512fcd8db77d3055b16145484b99b59863397990c804c51e20d4b9d2d9"
+        }
+      ]
+    },
+    "bdp-s4-1219": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-4/1219/Medieval-Seaside-Market",
+      "nameEn": "Medieval Seaside Market",
+      "images": [
+        {
+          "path": "images/funding/bdp-s4-1219-9cadda8a8295f608d870.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318043.0F76FC52A38F5F29.png",
+          "mimeType": "image/jpeg",
+          "bytes": 137374,
+          "sha256": "9cadda8a8295f608d87005ff45c311ad3275760548ead10256470bde4164e8d5"
+        },
+        {
+          "path": "images/funding/bdp-s4-1219-c54c24710df972016863.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318045.3D0153B3E72CAF2B.png",
+          "mimeType": "image/jpeg",
+          "bytes": 128379,
+          "sha256": "c54c24710df9720168636e17c1b4fd021f09be6f05fe3324380356b3b49715b9"
+        },
+        {
+          "path": "images/funding/bdp-s4-1219-ec71da5d09f3e692556e.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318047.00252BF2291C7C89.png",
+          "mimeType": "image/jpeg",
+          "bytes": 173090,
+          "sha256": "ec71da5d09f3e692556e7b904be8248857a95770fdada41423c05bf51e2122ba"
+        }
+      ]
+    },
+    "bdp-s4-1382": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-4/1382/Siege-Encampment",
+      "nameEn": "Siege Encampment",
+      "images": [
+        {
+          "path": "images/funding/bdp-s4-1382-e51fdf1a7aef8910c592.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318134.F460C5145B671057.png",
+          "mimeType": "image/jpeg",
+          "bytes": 168458,
+          "sha256": "e51fdf1a7aef8910c592042ffd2904ce9b9431bff2f9ac82361d36c5118c9dc8"
+        },
+        {
+          "path": "images/funding/bdp-s4-1382-ca3c71abf13f68807cc8.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318136.4617558FB0CAAA28.png",
+          "mimeType": "image/jpeg",
+          "bytes": 130565,
+          "sha256": "ca3c71abf13f68807cc8e9579c545c9d0720656315b47b9dc3520774d0c32b11"
+        },
+        {
+          "path": "images/funding/bdp-s4-1382-af6f1718539c949e14ae.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318138.652E84570AD956AA.png",
+          "mimeType": "image/jpeg",
+          "bytes": 135184,
+          "sha256": "af6f1718539c949e14ae73022aa3e0a56adcc7c8ed3e62fa67e489f2c483c002"
+        }
+      ]
+    },
+    "bdp-s4-1335": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-4/1335/Riverside-Scholars",
+      "nameEn": "Riverside Scholars",
+      "images": [
+        {
+          "path": "images/funding/bdp-s4-1335-63ea7d945ab33c59a5ed.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318082.1DAA47415BBEB899.png",
+          "mimeType": "image/jpeg",
+          "bytes": 189453,
+          "sha256": "63ea7d945ab33c59a5edab1ca5038c71078f31a986cdf60e6dd270d1a9df5276"
+        },
+        {
+          "path": "images/funding/bdp-s4-1335-fec395e3f6107f2a5164.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318084.72406135D3642421.png",
+          "mimeType": "image/jpeg",
+          "bytes": 135797,
+          "sha256": "fec395e3f6107f2a51640f73cd8daf83d4e53b6d98418e5bc9b05468112a4276"
+        },
+        {
+          "path": "images/funding/bdp-s4-1335-d10fd454bb6652a6e845.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3318/3318086.432831569C383E91.png",
+          "mimeType": "image/jpeg",
+          "bytes": 113669,
+          "sha256": "d10fd454bb6652a6e84567e9d5e7e3b10ff488be61f52894cb29384a1fbb39f0"
+        }
+      ]
+    },
+    "bdp-s3-962": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-3/962/Harbormaster-s-Office",
+      "nameEn": "Harbormaster's Office",
+      "images": [
+        {
+          "path": "images/funding/bdp-s3-962-7a8e1413cebf3bdb71c4.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129484.3D871D634C9BD916.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 194429,
+          "sha256": "7a8e1413cebf3bdb71c4751281348ad7a3f9f6b123b593e877b2dee5c77d89a8"
+        },
+        {
+          "path": "images/funding/bdp-s3-962-3611d10b84e6725a1b0d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129486.A3743EBDE4675A1B.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 189588,
+          "sha256": "3611d10b84e6725a1b0dff1d742d369a4ff8145f8d5811741afb64f51b35318a"
+        },
+        {
+          "path": "images/funding/bdp-s3-962-dce9508292c10b15b453.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129488.0A52621755C0AAA8.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 154935,
+          "sha256": "dce9508292c10b15b4531802b56e9713a287dd031769aa634f6a5d7b653c3247"
+        }
+      ]
+    },
+    "bdp-s3-982": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-3/982/The-Art-of-Chocolate",
+      "nameEn": "The Art of Chocolate",
+      "images": [
+        {
+          "path": "images/funding/bdp-s3-982-73d2c3edcd0e60a48216.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3130/3130624.22430A8046C2B0B6.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 237094,
+          "sha256": "73d2c3edcd0e60a48216e35fd7048ec98876ad3e072776ba9a4d5b8d874edcb8"
+        },
+        {
+          "path": "images/funding/bdp-s3-982-4a3e732d2995a63d69ac.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3130/3130626.C9D3054AAB5B8E31.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 227762,
+          "sha256": "4a3e732d2995a63d69ac47e444b0665d97ae555a698df0c3031457c99b8f94cf"
+        },
+        {
+          "path": "images/funding/bdp-s3-982-c27092872b3ba25f502a.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3130/3130628.3A1E682B1CA1DDA4.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 203036,
+          "sha256": "c27092872b3ba25f502ae9d9f4e2f35cc99d8adbd23732a05bc25eb8865c039a"
+        }
+      ]
+    },
+    "bdp-s3-1127": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-3/1127/Forest-Stronghold",
+      "nameEn": "Forest Stronghold",
+      "images": [
+        {
+          "path": "images/funding/bdp-s3-1127-c41eea51bb57dc024229.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129542.894F684754440057.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 186611,
+          "sha256": "c41eea51bb57dc0242291cec7f95c0dc0495212d5b37a3f3834f96fa4d8ab6bc"
+        },
+        {
+          "path": "images/funding/bdp-s3-1127-737fe7992cac470d58fd.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129544.CC79F40644F65DE8.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 181759,
+          "sha256": "737fe7992cac470d58fd6548797387ec65699f414fc6c546eb60c42bb2622ec1"
+        },
+        {
+          "path": "images/funding/bdp-s3-1127-1453a782243691e159b4.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129546.7B3846BB2B74600F.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 134827,
+          "sha256": "1453a782243691e159b45c8ba042ac991df1088b8dba231eb079924a318cf50d"
+        }
+      ]
+    },
+    "bdp-s3-1017": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-3/1017/Camping-Adventure",
+      "nameEn": "Camping Adventure",
+      "images": [
+        {
+          "path": "images/funding/bdp-s3-1017-606271b14b7a4a8d13dc.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129509.62D97601E3B956BC.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 186205,
+          "sha256": "606271b14b7a4a8d13dcc06967d96af9018d81d8d94eea594c23bc1bb915cc15"
+        },
+        {
+          "path": "images/funding/bdp-s3-1017-ccdefbe693f9cb4f8579.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129511.EE08B93CD1272EF2.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 169284,
+          "sha256": "ccdefbe693f9cb4f8579e81c4b19c1377ea8c85bab10b7452f64af0338cc74e2"
+        },
+        {
+          "path": "images/funding/bdp-s3-1017-dcfc22b1d9c534314270.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129513.0C6A29CA4EA6EEB1.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 182645,
+          "sha256": "dcfc22b1d9c53431427063bfb06926b7acdddfcc6d96d66cd664c44a7f271d92"
+        }
+      ]
+    },
+    "bdp-s3-1166": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-3/1166/Lost-City",
+      "nameEn": "Lost City",
+      "images": [
+        {
+          "path": "images/funding/bdp-s3-1166-9bc204a7f88b384ab269.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129526.0473C1A0ADFCFC4F.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 235125,
+          "sha256": "9bc204a7f88b384ab26920d7fa1354069ac3536c87dbb449a63ca9b69a38034b"
+        },
+        {
+          "path": "images/funding/bdp-s3-1166-5b494c2d627d470d1169.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129528.882310D512E0659C.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 185390,
+          "sha256": "5b494c2d627d470d1169ff5eee4e425af69dfadaf260ba45da1c3d61650b6c85"
+        },
+        {
+          "path": "images/funding/bdp-s3-1166-1af7b4cc40ba8a066ce6.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3129/3129530.26E42F368E3254F1.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 294483,
+          "sha256": "1af7b4cc40ba8a066ce666b8c4ef535b3d6cb705bae784d6fbeb315acac04043"
+        }
+      ]
+    },
+    "bdp-s2-642": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-2/642/Logging-Railway",
+      "nameEn": "Logging Railway",
+      "images": [
+        {
+          "path": "images/funding/bdp-s2-642-d0ed231a09796f05aaba.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3119/3119321.096888CB7FA250E6.png",
+          "mimeType": "image/jpeg",
+          "bytes": 183456,
+          "sha256": "d0ed231a09796f05aaba94119dcae8906d56366958aeab0bd8d647d06447f188"
+        },
+        {
+          "path": "images/funding/bdp-s2-642-742a04365ec8ee168798.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2995/2995159.C25EE8F5FD75B13D.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 143754,
+          "sha256": "742a04365ec8ee1687983d52d16e6ee0181d37d0c31428dfcaf5797e30ba1353"
+        },
+        {
+          "path": "images/funding/bdp-s2-642-89722ccdde85ddea4709.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2962/2962367.E692DAB97AE8739F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 153563,
+          "sha256": "89722ccdde85ddea4709b3af986f2fc4251d120f74fe6b19c227e0e213aa3bf8"
+        }
+      ]
+    },
+    "bdp-s2-867": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-2/867/The-Ocean-House",
+      "nameEn": "The Ocean House",
+      "images": [
+        {
+          "path": "images/funding/bdp-s2-867-d2266df14cf9d472f001.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3119/3119323.7E42E88BB9D875A9.png",
+          "mimeType": "image/jpeg",
+          "bytes": 239728,
+          "sha256": "d2266df14cf9d472f001a63bf841080880df715eba8af945445aa591d24f9203"
+        },
+        {
+          "path": "images/funding/bdp-s2-867-587331db3a2331d4adf5.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2995/2995156.4ECE46706B24B976.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 169900,
+          "sha256": "587331db3a2331d4adf5a567c1089a62580b194672ec9b2df44c288a823341cd"
+        },
+        {
+          "path": "images/funding/bdp-s2-867-abfc3ca5e9ab070cf4c7.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2943/2943583.A0D6D0F14D268472.png",
+          "mimeType": "image/jpeg",
+          "bytes": 198225,
+          "sha256": "abfc3ca5e9ab070cf4c71b994d6a31bf927b4cff16cd988eeda24b0761918bf4"
+        }
+      ]
+    },
+    "bdp-s2-824": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-2/824/Mushroom-House",
+      "nameEn": "Mushroom House",
+      "images": [
+        {
+          "path": "images/funding/bdp-s2-824-93c539404e17c701dadd.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3119/3119316.1FCDCDA5BA65F64D.png",
+          "mimeType": "image/jpeg",
+          "bytes": 209818,
+          "sha256": "93c539404e17c701dadddeb7071aafd49abf5ee370938470de45485177181454"
+        },
+        {
+          "path": "images/funding/bdp-s2-824-e1655c57a9d92beec657.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2995/2995148.91B9941F66CE664E.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 177109,
+          "sha256": "e1655c57a9d92beec657d65d384fc51a3d48c36db5ccfb508a576959a92bffb8"
+        },
+        {
+          "path": "images/funding/bdp-s2-824-f20c2745d7eae78f28d5.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2943/2943507.34FBDBBBE5DBDC37.png",
+          "mimeType": "image/jpeg",
+          "bytes": 200372,
+          "sha256": "f20c2745d7eae78f28d5e070ebc9b96af569530a9f619914f2d27945ad2a9796"
+        }
+      ]
+    },
+    "bdp-s2-728": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-2/728/Brick-Cross-Train-Station",
+      "nameEn": "Brick Cross Train Station",
+      "images": [
+        {
+          "path": "images/funding/bdp-s2-728-e26f97a0969026c8b59d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3119/3119327.19A1961AEB4885C5.png",
+          "mimeType": "image/jpeg",
+          "bytes": 199200,
+          "sha256": "e26f97a0969026c8b59dce77dc596bf2de3d096afd12cf9cce612257e7dc0970"
+        },
+        {
+          "path": "images/funding/bdp-s2-728-94d35f01b52b6ce67bb7.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2995/2995151.2E7CC64401DB1663.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 167717,
+          "sha256": "94d35f01b52b6ce67bb71d7a9435e9a5ec865d8cad0a4e68245bb3cb90bfb0e3"
+        },
+        {
+          "path": "images/funding/bdp-s2-728-e15ab86dc1f166bfedb4.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2943/2943548.7FD7B2909DEDC3E7.png",
+          "mimeType": "image/jpeg",
+          "bytes": 219250,
+          "sha256": "e15ab86dc1f166bfedb4fc45a79c7e2ecd747ac1a6826485c6139e323c4ae923"
+        }
+      ]
+    },
+    "bdp-s2-734": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-2/734/Ominous-Isle",
+      "nameEn": "Ominous Isle",
+      "images": [
+        {
+          "path": "images/funding/bdp-s2-734-08350c9faed7350ca87d.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3119/3119325.90A2FCAD75260350.png",
+          "mimeType": "image/jpeg",
+          "bytes": 199139,
+          "sha256": "08350c9faed7350ca87dfc05f53e3dff7ac76e5df25875bfd5c25a738f86e524"
+        },
+        {
+          "path": "images/funding/bdp-s2-734-4b0bca449d9677c615b2.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2995/2995153.61E7EA89FDAB6775.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 157561,
+          "sha256": "4b0bca449d9677c615b28a2b62bc793356237262edb1fec724730a3db522a875"
+        },
+        {
+          "path": "images/funding/bdp-s2-734-9f8a245d10e29d36fa67.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2943/2943560.CB302BA988F20DFB.png",
+          "mimeType": "image/jpeg",
+          "bytes": 198404,
+          "sha256": "9f8a245d10e29d36fa67ab279be0d0a5a48c05f358aa853991b5099a47a43341"
+        }
+      ]
+    },
+    "bdp-s1-224": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-1/224/Old-Train-Engine-Shed",
+      "nameEn": "Old Train Engine Shed",
+      "images": [
+        {
+          "path": "images/funding/bdp-s1-224-bea6ad7e983c6af7b00f.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924835.02352D4A95173186.png",
+          "mimeType": "image/jpeg",
+          "bytes": 184559,
+          "sha256": "bea6ad7e983c6af7b00f3f84f26abf41d4a97bebfdc655f73aee63186f6893be"
+        },
+        {
+          "path": "images/funding/bdp-s1-224-44048a2ce10de363ba53.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924837.92A7CB838392399A.png",
+          "mimeType": "image/jpeg",
+          "bytes": 170252,
+          "sha256": "44048a2ce10de363ba53300b3647ecba01a9891e53562b1e7d974a89cd0b26b2"
+        },
+        {
+          "path": "images/funding/bdp-s1-224-39227edabd6aefac5b8e.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3015/3015142.292FA89F08A79C25.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 151204,
+          "sha256": "39227edabd6aefac5b8ee757d375f1fce1ef344532679bd30c2f0cb119a9b684"
+        }
+      ]
+    },
+    "bdp-s1-482": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-1/482/Mountain-Fortress",
+      "nameEn": "Mountain Fortress",
+      "images": [
+        {
+          "path": "images/funding/bdp-s1-482-8ec958f09313d54cb470.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924831.05E5DD881FBB055F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 140103,
+          "sha256": "8ec958f09313d54cb470dd23dda00bd82ae5c989c626ce3345594aedea8d7563"
+        },
+        {
+          "path": "images/funding/bdp-s1-482-b96421f811d62d2484fb.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924833.6F90166DF7A23C05.png",
+          "mimeType": "image/jpeg",
+          "bytes": 140396,
+          "sha256": "b96421f811d62d2484fb4f8138cfda1cd09a996e28a16fb4a8189caf0851a824"
+        },
+        {
+          "path": "images/funding/bdp-s1-482-7cc9d49e902fed898cb2.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3015/3015149.9CD0D99BB555A749.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 87217,
+          "sha256": "7cc9d49e902fed898cb214963e54769b3a6a6f020bfc61353c24cee4f792f472"
+        }
+      ]
+    },
+    "bdp-s1-323": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-1/323/Parisian-Street",
+      "nameEn": "Parisian Street",
+      "images": [
+        {
+          "path": "images/funding/bdp-s1-323-a9dab36616df6ae20694.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924810.CC5EA6A86D52D0FB.png",
+          "mimeType": "image/jpeg",
+          "bytes": 216748,
+          "sha256": "a9dab36616df6ae20694172b2075dce6966d9a39ecb5f9a8b80419b49cf2f419"
+        },
+        {
+          "path": "images/funding/bdp-s1-323-c5f1b411e014170f40df.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924812.5C0B94A935B55860.png",
+          "mimeType": "image/jpeg",
+          "bytes": 173626,
+          "sha256": "c5f1b411e014170f40df759010319ee13b3cafb02b2a897093b8c5eea22ac220"
+        },
+        {
+          "path": "images/funding/bdp-s1-323-850c470a89cd81f14eb8.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924814.63DA6E9D6F54B8E0.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 199951,
+          "sha256": "850c470a89cd81f14eb8c9b31da9e8d39ea7060d03524efa4ee93ca49329b648"
+        }
+      ]
+    },
+    "bdp-s1-10": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-1/10/General-Store",
+      "nameEn": "General Store",
+      "images": [
+        {
+          "path": "images/funding/bdp-s1-10-591e1431580069793710.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924827.3FBBA546389E784F.png",
+          "mimeType": "image/jpeg",
+          "bytes": 195796,
+          "sha256": "591e14315800697937105ef8a86684b91a8f6a40a159e175b943b65768c48e62"
+        },
+        {
+          "path": "images/funding/bdp-s1-10-a9fa0861171c6275633e.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924829.23F92A1108242EF7.png",
+          "mimeType": "image/jpeg",
+          "bytes": 177916,
+          "sha256": "a9fa0861171c6275633e64cf1076d45dfe01aca16a3b6e34bb9f1961794be2a5"
+        },
+        {
+          "path": "images/funding/bdp-s1-10-4bad71773a36bc77d957.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3015/3015147.8700D6BF5801F4BF.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 138336,
+          "sha256": "4bad71773a36bc77d95794c93cea3847b3afb39144af52845a9632d6016d253b"
+        }
+      ]
+    },
+    "bdp-s1-29": {
+      "brickLinkUrl": "https://www.bricklink.com/v3/designer-program/series-1/29/Snack-Shack",
+      "nameEn": "Snack Shack",
+      "images": [
+        {
+          "path": "images/funding/bdp-s1-29-0774ad2fce6fdd9d711f.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924819.CF9ADBFEDF7C4E26.png",
+          "mimeType": "image/jpeg",
+          "bytes": 148782,
+          "sha256": "0774ad2fce6fdd9d711ff41dc0f14916bfb18a101876cbd03a3aedacc5eac8ac"
+        },
+        {
+          "path": "images/funding/bdp-s1-29-d3f1cd22814957adaea8.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/2924/2924821.D2A9B5613DCF887C.png",
+          "mimeType": "image/jpeg",
+          "bytes": 131456,
+          "sha256": "d3f1cd22814957adaea8fe8bf70c62c5b596793e5a2f184d762b5d3776618875"
+        },
+        {
+          "path": "images/funding/bdp-s1-29-4bb752c529f808e2577f.jpg",
+          "sourceUrl": "https://file.bricklink.info/19/3015/3015145.D0AA9C05A4577CF3.jpg",
+          "mimeType": "image/jpeg",
+          "bytes": 112147,
+          "sha256": "4bb752c529f808e2577f7837ba5d66b83aa4b58743cc3da9321b0140f7d85bad"
         }
       ]
     }

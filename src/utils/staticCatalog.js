@@ -3,9 +3,12 @@
 const BASE = (process.env.PUBLIC_URL || '').replace(/\/$/, '') + '/data/catalog/';
 const PART_IMAGE_BASE = 'https://cdn.rebrickable.com/media/parts/';
 const requests = new Map();
+const MANIFEST_TTL = 5 * 60 * 1000;
+let manifestRequestedAt = null;
 
 async function readJson(name, version) {
   const key = name + (version ? '?v=' + encodeURIComponent(version) : '');
+  if (name === 'manifest' && (manifestRequestedAt === null || Date.now() - manifestRequestedAt >= MANIFEST_TTL)) { requests.delete(key); manifestRequestedAt = Date.now(); }
   if (!requests.has(key)) {
     const promise = (async () => {
       const controller = new AbortController();
@@ -13,7 +16,7 @@ async function readJson(name, version) {
       try {
         const response = await fetch(BASE + name + '.json' + (version ? '?v=' + encodeURIComponent(version) : ''), {
           signal: controller.signal,
-          cache: name === 'manifest' ? 'no-cache' : 'default',
+          cache: name === 'manifest' ? 'no-store' : 'default',
         });
         if (!response.ok) {
           const error = new Error('Catalog request failed: ' + name + ' (HTTP ' + response.status + ')');

@@ -10,7 +10,7 @@ test('funding photos keep the GitHub Pages base and the recorded official fallba
   expect(fundingImageUrl('/images/funding/photo.jpg', 'https://jbh-mine.github.io/lego-finder')).toBe('https://jbh-mine.github.io/lego-finder/images/funding/photo.jpg');
   var item = announcements.upcoming[0];
   var gallery = getFundingGallery(item, '/lego-finder');
-  expect(gallery).toHaveLength(5);
+  expect(gallery).toHaveLength(images.projects[item.id].images.length);
   expect(gallery[0].src).toBe('/lego-finder/' + images.projects[item.id].images[0].path);
   expect(gallery[0].sourceUrl).toBe(images.projects[item.id].images[0].sourceUrl);
 });
@@ -20,18 +20,19 @@ test('a reused announcement ID cannot display another official project gallery',
   expect(getFundingGallery(item, '/lego-finder')).toEqual([{ src: 'https://example.test/correct.jpg', sourceUrl: 'https://example.test/correct.jpg' }]);
 });
 
-test('all five announcement projects have five distinct, intact official cached photos', function() {
+test('all official finalist announcements have distinct intact source-hashed cached photos', function() {
   expect(Object.keys(images.projects)).toHaveLength(announcements.upcoming.length);
   expect(Number.isFinite(Date.parse(images.meta.retrievedAt))).toBe(true);
   announcements.upcoming.forEach(function(item) {
     var project = images.projects[item.id];
     expect(project.brickLinkUrl).toBe(item.brickLinkUrl);
     expect(project.nameEn).toBe(item.nameEn);
-    expect(project.images).toHaveLength(5);
-    expect(new Set(project.images.map(function(image) { return image.sourceUrl; })).size).toBe(5);
+    expect(project.images.length).toBeGreaterThanOrEqual(1);
+    expect(project.images.length).toBeLessThanOrEqual(3);
+    expect(new Set(project.images.map(function(image) { return image.sourceUrl; })).size).toBe(project.images.length);
     project.images.forEach(function(image) {
       expect(new URL(image.sourceUrl).hostname).toBe('file.bricklink.info');
-      expect(image.path).toMatch(/^images\/funding\/bdp-s8-\d+-\d+\.(?:jpg|png)$/);
+      expect(image.path).toMatch(/^images\/funding\/bdp-s\d+-\d+-[a-f0-9]{20}\.(?:jpg|png)$/);
       var bytes = fs.readFileSync(path.join(process.cwd(), 'public', image.path));
       expect(bytes.length).toBe(image.bytes);
       expect(crypto.createHash('sha256').update(bytes).digest('hex')).toBe(image.sha256);

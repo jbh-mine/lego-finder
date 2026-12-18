@@ -102,3 +102,20 @@ test('a failed catalog download surfaces its error and remains retryable', async
   const retry = await staticCatalogRequest('/part_categories/', { page_size: 1000 });
   expect(retry.count).toBeGreaterThan(70);
 });
+
+test('manifest refreshes after five minutes within the same browser session', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    let read;
+    jest.isolateModules(() => { read = require('./staticCatalog').getCatalogMetadata; });
+    global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ schemaVersion: 1, generatedAt: 'first' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ schemaVersion: 1, generatedAt: 'second' }) });
+    expect((await read()).generatedAt).toBe('first');
+    clock.mockReturnValue(300999);
+    expect((await read()).generatedAt).toBe('first');
+    clock.mockReturnValue(301000);
+    expect((await read()).generatedAt).toBe('second');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('manifest.json'), expect.objectContaining({ cache: 'no-store' }));
+  } finally { clock.mockRestore(); }
+});

@@ -8,6 +8,14 @@ GitHub Pages에서 동작하는 레고 세트 검색 및 컬렉션 관리 웹앱
 
 ---
 
+## 신제품과 펀딩 자동 갱신
+
+[GitHub Actions](https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml)가 한국 시간 00시·06시·12시·18시 23분에 갱신 필요 여부를 확인합니다. 예약 실행은 지연될 수 있습니다. 각 원본은 마지막 성공 후 24시간이 지난 첫 점검에 다시 수집합니다. 오류가 발생하면 정상 자료를 유지하고 일시 오류는 총 3회까지 시도합니다. 이후에는 최소 6시간과 제공자의 대기 시간을 지킵니다. 배포가 누락되면 다음 점검에서 [공개 상태 파일](https://jbh-mine.github.io/lego-finder/data/content-updates.json)을 대조해 다시 배포합니다.
+
+- 신제품은 Rebrickable 공개 카탈로그의 연도별 세트입니다. 향후 연도도 표시하며, 세트 번호 순서는 실제 출시일 순서와 다릅니다.
+- 펀딩은 BrickLink Designer Program 공개 결선작과 사진을 수집합니다. 결선 발표, 펀딩 종료, 제품 출시는 별개이며 비공개 자료나 임의의 번호·가격은 추가하지 않습니다.
+- 수동 실행은 Actions에서 Run workflow를 선택합니다. force는 정상 자료의 24시간 간격을 생략합니다. 로컬 Node.js 24에서는 npm run test:content로 검증하고 npm run refresh-content -- --force로 갱신합니다. 기존 주간 가격·이미지 작업과 BrickOwl 가격 수집은 별도로 실행됩니다.
+
 ## 목차
 
 - [주요 기능](#주요-기능)

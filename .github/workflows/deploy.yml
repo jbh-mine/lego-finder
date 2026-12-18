@@ -21,6 +21,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - run: npm run test:content
       - name: Market API tests (SQLite and official response contract)
         working-directory: server/market-api
         run: npm test

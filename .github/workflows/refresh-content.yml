@@ -1,0 +1,98 @@
+name: Refresh catalog and funding
+
+on:
+  schedule:
+    - cron: '23 3,9,15,21 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Allow early refresh of healthy sources'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lego-pages
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'jbh-mine/lego-finder' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm run test:content
+      - name: Refresh each source independently
+        id: refresh
+        continue-on-error: true
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=()
+          if [[ "$FORCE" == "true" ]]; then args+=(--force); fi
+          node scripts/refresh-content.cjs "${args[@]}"
+      - name: Check for an unpublished snapshot
+        id: publish
+        env:
+          CHANGED: ${{ steps.refresh.outputs.changed }}
+        run: |
+          report=public/data/content-updates.json
+          test -s "$report"
+          if [[ "$CHANGED" != true ]] && curl -fsS --max-time 20 --max-filesize 65536 \
+            "https://jbh-mine.github.io/lego-finder/data/content-updates.json?run=$GITHUB_RUN_ID" | cmp -s "$report" -; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Stage only validated sources and status
+        if: steps.publish.outputs.needed == 'true'
+        run: |
+          report=public/data/content-updates.json
+          git add -- "$report"
+          if jq -e '.sources.catalog.state == "succeeded"' "$report" >/dev/null; then
+            git add -- public/data/catalog
+          fi
+          if jq -e '.sources.funding.state == "succeeded"' "$report" >/dev/null; then
+            git add -- src/data/bdpUpcoming.json src/data/fundingImages.json public/images/funding
+          fi
+          # Restore any interrupted source in this disposable runner before building.
+          git restore --worktree -- public/data/catalog src/data/bdpUpcoming.json src/data/fundingImages.json public/images/funding
+          git clean -fd -- public/data/catalog public/images/funding
+      - if: steps.publish.outputs.needed == 'true'
+        run: npm ci --legacy-peer-deps
+      - name: Verify and build refreshed site
+        if: steps.publish.outputs.needed == 'true'
+        env:
+          REACT_APP_MARKET_API_URL: ${{ vars.MARKET_API_URL }}
+        run: |
+          CI=true npm test -- --watchAll=false --runInBand
+          CI=false npm run build
+      - name: Save data without overwriting concurrent changes
+        if: steps.publish.outputs.needed == 'true'
+        run: |
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'chore(data): refresh catalog and funding [skip ci]'
+            git push origin HEAD:main
+          fi
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+      - name: Publish updated data and status
+        if: steps.publish.outputs.needed == 'true'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./build
+          publish_branch: gh-pages
+      - name: Report incomplete collection after publishing healthy data
+        if: steps.refresh.outcome == 'failure'
+        run: exit 1
