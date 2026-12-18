@@ -225,3 +225,61 @@ test('cloud collection schedule and queue are also explained in English', async 
   expect(screen.getByText(/even while your PC is off/)).toHaveTextContent('provider quotas can delay updates');
   expect(screen.queryByText(/PC last seen/)).not.toBeInTheDocument();
 });
+
+function capacity(overrides = {}) {
+  return { mode: 'normal', databaseBytes: 13000000, databaseBudgetBytes: 400000000, legoBytes: 200000,
+    legoBudgetBytes: 128000000, dailyRows: 1, dailyRowLimit: 100000, monthlyRows: 1, monthlyRowLimit: 500000,
+    dailyRetentionDays: 45, monthlyRetentionMonths: 36, historyWritesPaused: false, lastMaintenanceAt: '2026-07-02T11:00:00Z', ...overrides };
+}
+function monthRow(overrides = {}) {
+  return { month: '2026-07', value: 90, observedDays: 2, firstObservedAt: '2026-07-01T11:00:00Z', lastObservedAt: '2026-07-02T11:00:00Z',
+    basis: 'monthly-median-of-rolling-6m-sales-average', source: 'Brick Owl', currency: 'GBP', condition: 'new', ...overrides };
+}
+
+test('storage metadata and exact month-to-date summaries are displayed separately from retained daily records', async () => {
+  global.fetch.mockResolvedValue(response(fixture({ capacity: capacity(), monthlyHistory: [monthRow()] })));
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(screen.getByRole('region', { name: '저장 용량 관리' })).toHaveTextContent('13.0 / 400.0 MB');
+  expect(screen.getByLabelText('공유 DB 사용량 / 보호 기준')).toHaveAttribute('value', '13000000');
+  expect(screen.getByText(/LEGO 전체 일별 기록: 1/)).toHaveTextContent('월별 기록: 1');
+  expect(screen.getByText(/마지막 이력 정리:/)).toHaveTextContent('2026');
+  expect(screen.getByText(/일별 원자료 보관 기준: 45 일/)).toHaveTextContent('월별 중앙값 보관 기준: 36 개월');
+  expect(screen.getByText(/일별 관측: 1/)).toHaveTextContent('월별 집계: 1');
+  expect(screen.getByText(/월 집계에 보관된 추가 관측일: 1/)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '월별 가격 관측 중앙값' })).toBeInTheDocument();
+  expect(screen.getByText('2026-07', { exact: true })).toBeInTheDocument();
+  expect(screen.getByText('£90.00', { exact: true })).toBeInTheDocument();
+  expect(screen.getByText(/이번 달은 현재까지 관측한 날짜만 포함/)).toBeInTheDocument();
+});
+
+test.each([
+  ['compact', false, /오래된 일별 원자료를 월별 중앙값으로 정리/],
+  ['latest-only', true, /새 이력 행 추가를 보류/],
+])('%s capacity mode preserves fresh current prices and explains history management', async (mode, historyWritesPaused, message) => {
+  global.fetch.mockResolvedValue(response(fixture({ capacity: capacity({ mode, historyWritesPaused }) })));
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(screen.getByText(message)).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: '6개월 판매가격 평균' })).toHaveTextContent('£100.00');
+  expect(screen.queryByText(/갱신 기한이 지났거나 재확인에 실패/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('invalid capacity and monthly provenance never reach the displayed price response', () => {
+  const expected = { setNum: '10294-1', condition: 'new' };
+  for (const invalid of [capacity({ databaseBytes: -1 }), capacity({ databaseBudgetBytes: 0 }), capacity({ mode: 'latest-only' }),
+    capacity({ historyWritesPaused: true }), capacity({ monthlyRows: 1.2 }), { ...capacity(), token: 'forbidden-extra' }]) {
+    expect(() => validateBrickOwlResponse(fixture({ capacity: invalid }), expected, NOW)).toThrow('INVALID_RESPONSE');
+  }
+  for (const monthlyHistory of [[monthRow({ observedDays: 1 })], [monthRow({ currency: 'KRW' })], [monthRow(), monthRow()],
+    [monthRow({ lastObservedAt: '2026-07-01T11:00:00Z' })], [monthRow({ observedDays: 1, value: 90, firstObservedAt: '2026-07-02T11:00:00Z' })]]) {
+    expect(() => validateBrickOwlResponse(fixture({ monthlyHistory }), expected, NOW)).toThrow('INVALID_RESPONSE');
+  }
+  expect(() => validateBrickOwlResponse(fixture({ capacity: capacity({ databaseBudgetBytes: 100000000, legoBudgetBytes: 5000000 }) }), expected, NOW)).not.toThrow();
+});
+
+test('storage-protected new registration has a specific message while existing products can continue', async () => {
+  global.fetch.mockResolvedValue({ ok: false, json: async () => ({ error: { code: 'STORAGE_CAPACITY' }, retryAfterSeconds: 60 }) });
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(screen.getByRole('alert')).toHaveTextContent('새 제품 등록을 보류');
+  expect(screen.getByRole('alert')).toHaveTextContent('기존 제품의 가격 갱신은 계속됩니다');
+});

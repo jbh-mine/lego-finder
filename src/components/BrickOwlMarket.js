@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { normalizeMarketServer } from '../utils/marketApi';
-import { estimateBrickOwlGuide, isBrickOwlHistoryRow, owlTimestamp, positiveOwlPrice } from '../utils/brickOwlForecast';
+import { estimateBrickOwlGuide, isBrickOwlHistoryRow, isBrickOwlMonthlyHistoryRow, isBrickOwlCapacity, owlTimestamp, positiveOwlPrice } from '../utils/brickOwlForecast';
 
 const MINUTE = 60000, DAY = 86400000;
 const PRICE_FIELDS = ['salesAverage6m', 'salesMin6m', 'salesMax6m', 'salesAverage2y', 'salesMin2y', 'salesMax2y', 'askingAverage', 'askingMin', 'askingMax'];
@@ -22,6 +22,13 @@ const copy = {
     six: '6개월 판매가격 평균', two: '2년 판매가격 평균', ask: '현재 최저 판매 호가', range: '6개월 판매가격 범위', lots: '판매 중 lot 수',
     none: '자료 없음', history: '일별 가격 관측 이력', observations: '일별 관측', months: '월별 집계', days: '관측 기간', dayUnit: '일',
     historyNote: '실제 수집일부터 같은 상품 상태의 6개월 판매가격 평균을 하루 한 점 저장합니다. 거래별 날짜·거래 건수는 제공되지 않습니다. 같은 날 재조회는 한 점을 갱신합니다.',
+    capacityTitle: '저장 용량 관리', dbUsage: '공유 DB 사용량 / 보호 기준', legoUsage: 'LEGO 자료 사용량 / 예산',
+    capacityNormal: '최신 가격 갱신과 이력 저장을 계속합니다.', capacityCompact: '오래된 일별 원자료를 월별 중앙값으로 정리해 용량을 보호합니다. 최신 가격 갱신은 계속합니다.',
+    capacityPaused: '용량 보호를 위해 새 이력 행 추가를 보류합니다. 기존 이력 행과 최신 가격은 계속 갱신합니다.',
+    dailyRowsLabel: 'LEGO 전체 일별 기록', monthlyRowsLabel: '월별 기록', rowUnit: '행', maintenance: '마지막 이력 정리',
+    retention: '일별 원자료 보관 기준', monthlyRetention: '월별 중앙값 보관 기준', monthUnit: '개월',
+    archivedDays: '월 집계에 보관된 추가 관측일', monthlyTable: '월별 가격 관측 중앙값', calendarMonth: '관측 월 (UTC)', observationDays: '실제 관측일 수',
+    monthlyNote: '각 월의 실제 일별 관측값에서 계산한 정확한 중앙값입니다. 이번 달은 현재까지 관측한 날짜만 포함합니다. 월 집계를 가상의 일별 거래로 늘리지 않으며 같은 월의 원자료와 중복 계산하지 않습니다.',
     date: '관측일 (UTC)', value: '6개월 판매가격 평균 (GBP)', future: '판매가격 가이드 추세 추정',
     unavailable: '추정에 필요한 관측 이력이 아직 부족하거나 현재 자료가 유효하지 않습니다.', period: '추정 기간', yearUnit: '년',
     forecastNote: '추정 대상은 6개월 판매가격 평균 가이드입니다. 각 관측의 거래 기간이 겹치므로 일별 점을 독립 거래 표본으로 세지 않습니다. 아래 범위는 기울기를 달리한 조건부 시나리오이며 확률·신뢰구간이 아닙니다.',
@@ -29,7 +36,7 @@ const copy = {
     rules: '최소 180일·6개 월 구간이 필요하며 현재 집계와 최신 관측은 48시간 이내여야 합니다. 하단·상단 시나리오는 쌍별 기울기의 10·90 분위에 같은 제한·감쇠를 적용합니다. 실제 가격은 시나리오 밖으로 움직일 수 있습니다.',
     center: '기준 추세', lower: '낮은 기울기 시나리오', upper: '높은 기울기 시나리오',
     chart: '판매가격 가이드의 조건부 미래 시나리오', at: '예상 시점',
-    errors: { NOT_CONFIGURED: 'Brick Owl API 키가 아직 연결되지 않았습니다. 수집기 설정이 필요합니다.', PROVIDER_AUTH: 'Brick Owl API 인증이 거부됐습니다. 운영자가 키와 조회 권한을 확인해야 합니다.', COLLECTOR_OFFLINE: 'PC 수집기가 연결되지 않았습니다. PC 로그인·네트워크·예약 작업을 확인해야 합니다.', INVALID_RESPONSE: '응답의 제품·상품 상태·통화 또는 자료 형식이 일치하지 않아 표시하지 않았습니다.', RATE_LIMITED: '조회 제한 중입니다. 잠시 후 자동으로 다시 확인합니다.', UPSTREAM_RATE_LIMITED: '공급원 요청 제한 중입니다. 잠시 후 다시 확인합니다.', CONNECTION_FAILED: '가격 API에 연결하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.', NOT_FOUND: 'Brick Owl에서 정확히 일치하는 제품을 찾지 못했습니다.', COLLECTION_PENDING: '첫 가격 수집을 기다리고 있습니다.', TIMEOUT: '가격 API 응답 시간이 초과되었습니다.' },
+    errors: { NOT_CONFIGURED: 'Brick Owl API 키가 아직 연결되지 않았습니다. 수집기 설정이 필요합니다.', PROVIDER_AUTH: 'Brick Owl API 인증이 거부됐습니다. 운영자가 키와 조회 권한을 확인해야 합니다.', COLLECTOR_OFFLINE: 'PC 수집기가 연결되지 않았습니다. PC 로그인·네트워크·예약 작업을 확인해야 합니다.', INVALID_RESPONSE: '응답의 제품·상품 상태·통화 또는 자료 형식이 일치하지 않아 표시하지 않았습니다.', RATE_LIMITED: '조회 제한 중입니다. 잠시 후 자동으로 다시 확인합니다.', UPSTREAM_RATE_LIMITED: '공급원 요청 제한 중입니다. 잠시 후 다시 확인합니다.', CONNECTION_FAILED: '가격 API에 연결하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.', NOT_FOUND: 'Brick Owl에서 정확히 일치하는 제품을 찾지 못했습니다.', COLLECTION_PENDING: '첫 가격 수집을 기다리고 있습니다.', TIMEOUT: '가격 API 응답 시간이 초과되었습니다.', STORAGE_CAPACITY: '저장 공간 보호 중이어서 새 제품 등록을 보류했습니다. 기존 제품의 가격 갱신은 계속됩니다. 공간 정리 후 다시 확인하세요.' },
   },
   en: {
     title: 'Brick Owl · automatic price history', noServer: 'Connect the default market API to view price history.',
@@ -47,13 +54,20 @@ const copy = {
     six: 'Six-month average sold price', two: 'Two-year average sold price', ask: 'Lowest current asking price', range: 'Six-month sold-price range', lots: 'Current asking lots',
     none: 'Unavailable', history: 'Daily price observations', observations: 'Daily observations', months: 'Monthly summaries', days: 'Observed span', dayUnit: 'days',
     historyNote: 'One observation of the same condition’s six-month average sold price per actual collection day. Individual sale dates and trade counts are not supplied. A same-day recheck updates that day’s point.',
+    capacityTitle: 'Storage management', dbUsage: 'Shared DB usage / safety budget', legoUsage: 'LEGO data usage / budget',
+    capacityNormal: 'Latest prices and history continue updating.', capacityCompact: 'Older daily records are compacted into monthly medians to protect storage. Latest prices continue updating.',
+    capacityPaused: 'Adding new history rows is paused to protect storage. Existing history rows and latest prices continue updating.',
+    dailyRowsLabel: 'All LEGO daily records', monthlyRowsLabel: 'Monthly records', rowUnit: 'rows', maintenance: 'History last maintained',
+    retention: 'Daily record retention', monthlyRetention: 'Monthly median retention', monthUnit: 'months',
+    archivedDays: 'Additional observed days preserved in monthly summaries', monthlyTable: 'Monthly price-observation medians', calendarMonth: 'Observation month (UTC)', observationDays: 'Actual observed days',
+    monthlyNote: 'Exact medians of actual daily observations. The current month includes only days observed so far. Monthly summaries are not expanded into fictional daily trades or counted again alongside that month’s retained records.',
     date: 'Observation day (UTC)', value: 'Six-month average sold price (GBP)', future: 'Sales-guide trend estimate',
     unavailable: 'More observation history or a valid current guide is required before an estimate is available.', period: 'Estimate horizon', yearUnit: 'years',
     forecastNote: 'The target is the rolling six-month average sold-price guide. Its windows overlap, so daily points are not counted as independent transactions. Bounds are conditional slope scenarios, not probability or confidence intervals.',
     formula: 'Take the median b of all pairwise annual log slopes between monthly observation medians. Limit b to ln(0.5)…ln(1.5). Reference value after h months = current six-month average × exp[b × (0.9 + 0.9² + … + 0.9ʰ) ÷ 12].',
     rules: 'Requires at least 180 days and six calendar-month groups; the current guide and latest observation must be within 48 hours. Lower/upper scenarios use the 10th/90th percentiles of pair slopes with the same cap and damping. Actual prices can move outside these scenarios.',
     center: 'Central trend', lower: 'Lower-slope scenario', upper: 'Higher-slope scenario', chart: 'Conditional future scenarios for the sold-price guide', at: 'Horizon',
-    errors: { NOT_CONFIGURED: 'The Brick Owl API key is not connected. Collector setup is required.', PROVIDER_AUTH: 'Brick Owl rejected API authentication. The operator must check the key and pricing permissions.', COLLECTOR_OFFLINE: 'The PC collector is offline. Check PC login, network and scheduled task.', INVALID_RESPONSE: 'The response did not match the product, condition, currency or data format and was not displayed.', RATE_LIMITED: 'Rate limited. This page will retry shortly.', UPSTREAM_RATE_LIMITED: 'Provider rate limited. This page will retry.', CONNECTION_FAILED: 'Could not connect to the price API. This page will retry.', NOT_FOUND: 'No exact matching product was found on Brick Owl.', COLLECTION_PENDING: 'Waiting for the first price collection.', TIMEOUT: 'The price API request timed out.' },
+    errors: { NOT_CONFIGURED: 'The Brick Owl API key is not connected. Collector setup is required.', PROVIDER_AUTH: 'Brick Owl rejected API authentication. The operator must check the key and pricing permissions.', COLLECTOR_OFFLINE: 'The PC collector is offline. Check PC login, network and scheduled task.', INVALID_RESPONSE: 'The response did not match the product, condition, currency or data format and was not displayed.', RATE_LIMITED: 'Rate limited. This page will retry shortly.', UPSTREAM_RATE_LIMITED: 'Provider rate limited. This page will retry.', CONNECTION_FAILED: 'Could not connect to the price API. This page will retry.', NOT_FOUND: 'No exact matching product was found on Brick Owl.', COLLECTION_PENDING: 'Waiting for the first price collection.', TIMEOUT: 'The price API request timed out.', STORAGE_CAPACITY: 'New product registration is paused to protect storage. Existing products continue updating. Try again after storage maintenance.' },
   },
 };
 const nullablePrice = value => value === null || positiveOwlPrice(value);
@@ -76,6 +90,9 @@ export function validateBrickOwlResponse(data, expected, now = Date.now()) {
       (data.observedAt && Date.parse(data.observedAt) > now) || (data.expiresAt && data.observedAt && Date.parse(data.expiresAt) < Date.parse(data.observedAt)) ||
       !Array.isArray(data.history) || data.history.length > 4000 ||
       data.history.some(row => !isBrickOwlHistoryRow(row, expected.condition, now, data.observedAt ? Date.parse(data.observedAt) : now)) ||
+      (Object.hasOwn(data, 'monthlyHistory') && (!Array.isArray(data.monthlyHistory) || data.monthlyHistory.length > 1200 ||
+        data.monthlyHistory.some(row => !isBrickOwlMonthlyHistoryRow(row, expected.condition, now, data.observedAt ? Date.parse(data.observedAt) : now)))) ||
+      (Object.hasOwn(data, 'capacity') && !isBrickOwlCapacity(data.capacity)) ||
       !data.collector || typeof data.collector.online !== 'boolean' || typeof data.collector.configured !== 'boolean' ||
       !nullableTimestamp(data.collector.lastSeenAt) || !nullableTimestamp(data.collector.lastSuccessAt) ||
       (Object.hasOwn(data.collector, 'mode') && !['pc', 'github-actions'].includes(data.collector.mode)) ||
@@ -95,6 +112,7 @@ export function validateBrickOwlResponse(data, expected, now = Date.now()) {
     if (source.protocol !== 'https:' || source.hostname !== 'www.brickowl.com' || source.username || source.password || source.port || source.search || source.hash ||
         !/^\/boid\/[1-9]\d{0,19}(?:-\d{1,6})?$/.test(source.pathname)) throw new Error('INVALID_RESPONSE');
   }
+  if (estimateBrickOwlGuide(data, 3, now).reasons.includes('invalid-history')) throw new Error('INVALID_RESPONSE');
   return { ...data, status: data.status === 'fresh' && Date.parse(data.expiresAt) <= now ? 'stale' : data.status };
 }
 function TrendChart({ series, text }) {
@@ -192,6 +210,16 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
       <p role="status">{text.tracked}: {data.collection.trackedProducts.toLocaleString()} {text.productUnit} · {text.due}: {data.collection.dueProducts.toLocaleString()} {text.productUnit}</p>
       <p style={muted}>{text.allProducts}</p>{cloud && <p style={muted}>{text.cloudSchedule}</p>}
     </>}
+    {data && data.capacity && <section aria-label={text.capacityTitle}>
+      <h3>{text.capacityTitle}</h3>
+      <p>{text.dbUsage}: {(data.capacity.databaseBytes / 1000000).toFixed(1)} / {(data.capacity.databaseBudgetBytes / 1000000).toFixed(1)} MB</p>
+      <meter aria-label={text.dbUsage} min="0" max={data.capacity.databaseBudgetBytes} value={Math.min(data.capacity.databaseBytes, data.capacity.databaseBudgetBytes)} />
+      <p>{text.legoUsage}: {(data.capacity.legoBytes / 1000000).toFixed(1)} / {(data.capacity.legoBudgetBytes / 1000000).toFixed(1)} MB</p>
+      <p>{text.dailyRowsLabel}: {data.capacity.dailyRows.toLocaleString()} / {data.capacity.dailyRowLimit.toLocaleString()} {text.rowUnit} · {text.monthlyRowsLabel}: {data.capacity.monthlyRows.toLocaleString()} / {data.capacity.monthlyRowLimit.toLocaleString()} {text.rowUnit}</p>
+      <p style={muted}>{text.maintenance}: {time(data.capacity.lastMaintenanceAt)}</p>
+      <p role="status">{data.capacity.mode === 'latest-only' ? text.capacityPaused : data.capacity.mode === 'compact' ? text.capacityCompact : text.capacityNormal}</p>
+      <p style={muted}>{text.retention}: {data.capacity.dailyRetentionDays} {text.dayUnit} · {text.monthlyRetention}: {data.capacity.monthlyRetentionMonths} {text.monthUnit}</p>
+    </section>}
     <p><a href={source} target="_blank" rel="noopener noreferrer">{text.source}</a></p>
     {current && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
       {[['six', money(current.salesAverage6m)], ['two', money(current.salesAverage2y)], ['ask', money(current.askingMin)],
@@ -200,8 +228,15 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
     </div>}
     <h3>{text.history}</h3><p>{text.observations}: {forecast.count} · {text.months}: {forecast.monthCount} · {text.days}: {forecast.spanDays} {text.dayUnit}</p>
     <p style={muted}>{text.historyNote}</p>
+    {forecast.archivedObservationDays > 0 && <p>{text.archivedDays}: {forecast.archivedObservationDays}</p>}
     {forecast.history.length > 0 && <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', textAlign: 'left' }}><thead><tr><th>{text.date}</th><th>{text.value}</th></tr></thead>
       <tbody>{forecast.history.slice(-10).reverse().map(row => <tr key={row.date}><td>{row.date}</td><td>{money(row.value)}</td></tr>)}</tbody></table></div>}
+    {data && data.monthlyHistory && data.monthlyHistory.length > 0 && <>
+      <h3>{text.monthlyTable}</h3><p style={muted}>{text.monthlyNote}</p>
+      <table style={{ width: '100%', textAlign: 'left' }}><thead><tr><th>{text.calendarMonth}</th><th>{text.value}</th><th>{text.observationDays}</th></tr></thead>
+        <tbody>{[...data.monthlyHistory].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 10).map(row =>
+          <tr key={row.month}><td>{row.month}</td><td>{money(row.value)}</td><td>{row.observedDays}</td></tr>)}</tbody></table>
+    </>}
     <h3>{text.future}</h3><label>{text.period} <select aria-label={text.period} value={years} style={field} onChange={event => setYears(Number(event.target.value))}>
       <option value="3">3 {text.yearUnit}</option><option value="5">5 {text.yearUnit}</option></select></label>
     {!forecast.available ? <p role="status">{text.unavailable}</p> : <>

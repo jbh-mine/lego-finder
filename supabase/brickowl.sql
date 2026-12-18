@@ -85,19 +85,176 @@ begin
 exception when others then return false;
 end $$;
 
-create or replace function lego_market.owl_cleanup() returns void
+
+alter table lego_market.owl_settings add column if not exists database_budget_bytes bigint not null default 400000000 check(database_budget_bytes>0 and database_budget_bytes<=500000000);
+alter table lego_market.owl_settings add column if not exists lego_budget_bytes bigint not null default 128000000 check(lego_budget_bytes>0 and lego_budget_bytes<=128000000);
+alter table lego_market.owl_settings add column if not exists daily_row_limit bigint not null default 100000 check(daily_row_limit>0);
+alter table lego_market.owl_settings add column if not exists monthly_row_limit bigint not null default 500000 check(monthly_row_limit>0);
+alter table lego_market.owl_settings add column if not exists daily_rows bigint not null default 0 check(daily_rows>=0);
+alter table lego_market.owl_settings add column if not exists monthly_rows bigint not null default 0 check(monthly_rows>=0);
+alter table lego_market.owl_settings add column if not exists database_bytes bigint not null default 0 check(database_bytes>=0);
+alter table lego_market.owl_settings add column if not exists lego_bytes bigint not null default 0 check(lego_bytes>=0);
+alter table lego_market.owl_settings add column if not exists last_capacity_check_at timestamptz;
+alter table lego_market.owl_settings add column if not exists last_maintenance_at timestamptz;
+alter table lego_market.owl_settings add column if not exists history_mode text not null default 'normal' check(history_mode in ('normal','compact','latest-only'));
+create table if not exists lego_market.owl_monthly_observations (
+  set_num text not null references lego_market.owl_watches(set_num) on delete cascade,
+  condition text not null check(condition in ('new','used')),
+  month date not null check(extract(day from month)=1),
+  value numeric not null check(value>0 and value<=9007199254740991),
+  observed_days smallint not null check(observed_days between 1 and 31),
+  first_observed_at timestamptz not null,
+  last_observed_at timestamptz not null check(last_observed_at>=first_observed_at),
+  day_values numeric[],
+  primary key(set_num,condition,month),
+  check(day_values is null or (array_ndims(day_values)=1 and array_lower(day_values,1)=1 and array_length(day_values,1)=31))
+);
+create index if not exists owl_monthly_retention on lego_market.owl_monthly_observations(month);
+alter table lego_market.owl_monthly_observations enable row level security;
+revoke all on lego_market.owl_monthly_observations from public,anon,authenticated;
+grant select,insert,update,delete on lego_market.owl_monthly_observations to service_role;
+-- TRUNCATE is restricted to this rebuildable daily history table. Monthly
+-- medians and current prices are verified before emergency space reclamation.
+grant truncate on lego_market.owl_observations to service_role;
+alter table lego_market.owl_observations set(autovacuum_vacuum_scale_factor=0.05,autovacuum_vacuum_threshold=1000,autovacuum_analyze_scale_factor=0.05);
+alter table lego_market.owl_monthly_observations set(autovacuum_vacuum_scale_factor=0.05,autovacuum_vacuum_threshold=1000,autovacuum_analyze_scale_factor=0.05);
+alter table lego_market.owl_watches set(autovacuum_vacuum_scale_factor=0.05,autovacuum_vacuum_threshold=1000,autovacuum_analyze_scale_factor=0.05);
+
+create or replace function lego_market.owl_median(p_values numeric[]) returns numeric
+language sql immutable set search_path='' as $$
+  with sorted as(select array_agg(v order by v) as values,count(v)::integer as n from unnest(p_values) v where v is not null)
+  select case when n=0 then null when n%2=1 then values[(n+1)/2] else (values[n/2]+values[n/2+1])/2 end from sorted
+$$;
+create or replace function lego_market.owl_refresh_capacity(p_force boolean default false) returns void
 language plpgsql set search_path='' as $$
+declare cfg lego_market.owl_settings%rowtype; db_size bigint; own_size bigint; t timestamptz:=clock_timestamp();
 begin
-  delete from lego_market.owl_observations where date<(clock_timestamp() at time zone 'UTC')::date-1094;
-  -- Watches persist independently of how recently a visitor last searched.
+  select * into cfg from lego_market.owl_settings where singleton for update;
+  db_size:=cfg.database_bytes; own_size:=cfg.lego_bytes;
+  if p_force or cfg.last_capacity_check_at is null or cfg.last_capacity_check_at<t-interval '1 minute' then
+    db_size:=pg_database_size(current_database());
+    select coalesce(sum(pg_total_relation_size(c.oid)),0)::bigint into own_size
+      from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='lego_market' and c.relkind='r' and c.relname like 'owl_%';
+    update lego_market.owl_settings set last_capacity_check_at=t where singleton;
+  end if;
+  update lego_market.owl_settings set database_bytes=db_size,lego_bytes=own_size,
+    history_mode=case when db_size>=database_budget_bytes or own_size>=lego_budget_bytes then 'latest-only'
+      when db_size>=database_budget_bytes*0.8 or own_size>=lego_budget_bytes*0.8
+        or daily_rows>=daily_row_limit*0.8 or monthly_rows>=monthly_row_limit*0.8 then 'compact' else 'normal' end
+    where singleton;
 end $$;
+create or replace function lego_market.owl_capacity() returns jsonb
+language sql stable set search_path='' as $$
+  select jsonb_build_object('mode',history_mode,'databaseBytes',database_bytes,'databaseBudgetBytes',database_budget_bytes,
+    'legoBytes',lego_bytes,'legoBudgetBytes',lego_budget_bytes,'dailyRows',daily_rows,'dailyRowLimit',daily_row_limit,
+    'monthlyRows',monthly_rows,'monthlyRowLimit',monthly_row_limit,'dailyRetentionDays',45,'monthlyRetentionMonths',36,
+    'historyWritesPaused',history_mode='latest-only','lastMaintenanceAt',lego_market.iso(last_maintenance_at))
+    from lego_market.owl_settings where singleton
+$$;
+create or replace function lego_market.owl_rollup_history() returns void
+language plpgsql set search_path='' as $$
+declare today date:=(clock_timestamp() at time zone 'UTC')::date;
+begin
+  -- Backfill only absent month rows. Existing vectors/medians contain complete
+  -- provenance and must never be replaced by a pruned partial daily month.
+  insert into lego_market.owl_monthly_observations(set_num,condition,month,value,observed_days,first_observed_at,last_observed_at,day_values)
+  select x.set_num,x.condition,x.month,lego_market.owl_median(v.values),x.n,x.first_at,x.last_at,
+    case when x.month>=(date_trunc('month',today)-interval '1 month')::date then v.values else null end
+  from(select set_num,condition,date_trunc('month',date)::date as month,count(*)::smallint as n,
+      min(observed_at) as first_at,max(observed_at) as last_at,
+      jsonb_object_agg(extract(day from date)::integer::text,value) as days
+    from lego_market.owl_observations where date>=(date_trunc('month',today)-interval '35 months')::date
+      and date=(observed_at at time zone 'UTC')::date
+    group by set_num,condition,date_trunc('month',date)::date) x
+  cross join lateral(select array(select (x.days->>i::text)::numeric from generate_series(1,31) i) as values) v
+  on conflict(set_num,condition,month) do nothing;
+end $$;
+create or replace function lego_market.owl_maintain_history() returns void
+language plpgsql set search_path='' as $$
+declare cfg lego_market.owl_settings%rowtype; t timestamptz:=clock_timestamp(); today date:=(t at time zone 'UTC')::date;
+  n bigint; target bigint; reclaim boolean;
+begin
+  select * into cfg from lego_market.owl_settings where singleton for update;
+  perform lego_market.owl_rollup_history();
+  update lego_market.owl_monthly_observations set day_values=null
+    where month<(date_trunc('month',today)-interval '1 month')::date and day_values is not null;
+  delete from lego_market.owl_monthly_observations where month<(date_trunc('month',today)-interval '35 months')::date;
+  delete from lego_market.owl_observations where date<today-44;
+  select count(*) into n from lego_market.owl_observations;
+  if n>=cfg.daily_row_limit then
+    target:=greatest(0,floor(cfg.daily_row_limit*0.9)::bigint);
+    delete from lego_market.owl_observations where (set_num,condition,date) in
+      (select set_num,condition,date from lego_market.owl_observations order by date,observed_at,set_num,condition limit greatest(0,n-target));
+  end if;
+  select count(*) into n from lego_market.owl_monthly_observations;
+  if n>=cfg.monthly_row_limit then
+    target:=greatest(1,floor(cfg.monthly_row_limit*0.9)::bigint);
+    delete from lego_market.owl_monthly_observations where (set_num,condition,month) in
+      (select set_num,condition,month from lego_market.owl_monthly_observations order by month,last_observed_at,set_num,condition limit greatest(0,n-target));
+  end if;
+  update lego_market.owl_settings set daily_rows=(select count(*) from lego_market.owl_observations),
+    monthly_rows=(select count(*) from lego_market.owl_monthly_observations),last_maintenance_at=t where singleton;
+  perform lego_market.owl_refresh_capacity(true);
+  select * into cfg from lego_market.owl_settings where singleton;
+  -- DELETE leaves reusable pages allocated. Only TRUNCATE physically releases
+  -- the daily relation, and only after every valid daily point is represented
+  -- in an exact month vector or a complete archived monthly aggregate.
+  reclaim:=cfg.history_mode='latest-only' and pg_relation_size('lego_market.owl_observations'::regclass)>0 and not exists(
+    select 1 from lego_market.owl_observations o
+    left join lego_market.owl_monthly_observations m on m.set_num=o.set_num and m.condition=o.condition and m.month=date_trunc('month',o.date)::date
+    where m.set_num is null or (m.day_values is not null and m.day_values[extract(day from o.date)::integer] is distinct from o.value));
+  if reclaim then
+    truncate table lego_market.owl_observations;
+    update lego_market.owl_settings set daily_rows=0 where singleton;
+    perform lego_market.owl_refresh_capacity(true);
+  end if;
+end $$;
+create or replace function lego_market.owl_record_observation(p_set text,p_condition text,p_date date,p_at timestamptz,p_value numeric) returns void
+language plpgsql set search_path='' as $$
+declare cfg lego_market.owl_settings%rowtype; m lego_market.owl_monthly_observations%rowtype;
+  month_start date:=date_trunc('month',p_date)::date; day_index integer:=extract(day from p_date)::integer;
+  days numeric[]; existing_daily boolean; existing_month boolean;
+begin
+  perform lego_market.owl_refresh_capacity(false);
+  select * into cfg from lego_market.owl_settings where singleton for update;
+  if cfg.daily_rows>=cfg.daily_row_limit or cfg.monthly_rows>=cfg.monthly_row_limit then
+    perform lego_market.owl_maintain_history();
+    select * into cfg from lego_market.owl_settings where singleton;
+  end if;
+  select * into m from lego_market.owl_monthly_observations where set_num=p_set and condition=p_condition and month=month_start for update;
+  existing_month:=found;
+  if existing_month or (cfg.history_mode<>'latest-only' and cfg.monthly_rows<cfg.monthly_row_limit) then
+    days:=coalesce(m.day_values,array_fill(null::numeric,array[31]));
+    -- At most the current/previous UTC month can receive a genuine fresh point.
+    -- A finalized historical month is not reconstructed from one new value.
+    if not existing_month or m.day_values is not null then
+      days[day_index]:=p_value;
+      insert into lego_market.owl_monthly_observations(set_num,condition,month,value,observed_days,first_observed_at,last_observed_at,day_values)
+      values(p_set,p_condition,month_start,lego_market.owl_median(days),(select count(*) from unnest(days) v where v is not null),p_at,p_at,days)
+      on conflict(set_num,condition,month) do update set value=excluded.value,observed_days=excluded.observed_days,
+        first_observed_at=least(lego_market.owl_monthly_observations.first_observed_at,excluded.first_observed_at),
+        last_observed_at=greatest(lego_market.owl_monthly_observations.last_observed_at,excluded.last_observed_at),day_values=excluded.day_values;
+      if not existing_month then update lego_market.owl_settings set monthly_rows=monthly_rows+1 where singleton; end if;
+    end if;
+  end if;
+  select exists(select 1 from lego_market.owl_observations where set_num=p_set and condition=p_condition and date=p_date) into existing_daily;
+  if existing_daily or (cfg.history_mode<>'latest-only' and cfg.daily_rows<cfg.daily_row_limit) then
+    insert into lego_market.owl_observations(set_num,condition,date,observed_at,value) values(p_set,p_condition,p_date,p_at,p_value)
+    on conflict(set_num,condition,date) do update set observed_at=excluded.observed_at,value=excluded.value
+      where excluded.observed_at>=lego_market.owl_observations.observed_at;
+    if not existing_daily then update lego_market.owl_settings set daily_rows=daily_rows+1 where singleton; end if;
+  end if;
+end $$;
+create or replace function lego_market.owl_cleanup() returns void
+language plpgsql set search_path='' as $$ begin perform lego_market.owl_maintain_history(); end $$;
 
 create or replace function public.lego_brickowl_dispatch(p_action text,p_payload jsonb default '{}'::jsonb,p_worker_digest text default null)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
   t timestamptz; cfg lego_market.owl_settings%rowtype; w lego_market.owl_watches%rowtype;
   token_hash text; set_id text; cond text; lease uuid; at_time timestamptz;
-  v_summary jsonb; history jsonb; worker jsonb; err text; boid_id text; row jsonb;
+  v_summary jsonb; history jsonb; monthly_history jsonb; worker jsonb; err text; boid_id text; row jsonb;
   day_utc date; collection jsonb; jobs jsonb:='[]'::jsonb; results jsonb:='[]'::jsonb;
   response jsonb; item_action text; job_count integer:=0;
 begin
@@ -120,12 +277,13 @@ begin
     'configured',cfg.provider_configured,'mode',cfg.worker_mode,
     'lastSeenAt',lego_market.iso(cfg.worker_last_seen_at),'lastSuccessAt',lego_market.iso(cfg.last_success_at));
   if p_action='health' then
+    perform lego_market.owl_refresh_capacity(false);
     if p_payload<>'{}'::jsonb then return lego_market.owl_error('INVALID_REQUEST',400,0); end if;
     select jsonb_build_object('trackedProducts',count(*),
       'dueProducts',count(*) filter(where active and next_attempt_at<=t and (leased_until is null or leased_until<=t)),
       'productLimit',null,'refreshHours',24,'scheduleMinutes',60) into collection from lego_market.owl_watches;
     return lego_market.result(200,jsonb_build_object('schemaVersion',1,'provider','brickowl','ok',true,
-      'configured',cfg.provider_configured and (worker->>'online')::boolean,'storage','supabase','collector',worker,'collection',collection));
+      'configured',cfg.provider_configured and (worker->>'online')::boolean,'storage','supabase','collector',worker,'collection',collection,'capacity',lego_market.owl_capacity()));
   end if;
   if p_action='heartbeat' then
     if not(p_payload?'providerConfigured') or jsonb_typeof(p_payload->'providerConfigured')<>'boolean'
@@ -144,12 +302,24 @@ begin
       or (p_payload?'condition' and (jsonb_typeof(p_payload->'condition')<>'string' or p_payload->>'condition' not in ('new','used')))
       or exists(select 1 from jsonb_object_keys(p_payload) x where x not in ('setNum','condition')) then return lego_market.owl_error('INVALID_REQUEST',400,0); end if;
     set_id:=p_payload->>'setNum'; cond:=coalesce(p_payload->>'condition','new');
+    if not exists(select 1 from lego_market.owl_watches where set_num=set_id) then
+      perform lego_market.owl_refresh_capacity(true);
+      if (select history_mode='latest-only' from lego_market.owl_settings where singleton) then
+        return lego_market.owl_error('STORAGE_CAPACITY',503,300);
+      end if;
+    end if;
     insert into lego_market.owl_watches(set_num,requested_at,next_attempt_at) values(set_id,t,t)
       on conflict(set_num) do update set requested_at=excluded.requested_at,active=true;
     select * into w from lego_market.owl_watches where set_num=set_id;
     select coalesce(jsonb_agg(jsonb_build_object('date',to_char(o.date,'YYYY-MM-DD'),'observedAt',lego_market.iso(o.observed_at),
       'value',o.value,'basis','rolling-6m-sales-average','source','Brick Owl','currency','GBP','condition',o.condition) order by o.date),'[]'::jsonb)
-      into history from lego_market.owl_observations o where o.set_num=set_id and o.condition=cond and o.date>=day_utc-1094;
+      into history from lego_market.owl_observations o where o.set_num=set_id and o.condition=cond and o.date>=day_utc-44;
+    select coalesce(jsonb_agg(jsonb_build_object('month',to_char(m.month,'YYYY-MM'),'value',m.value,
+      'observedDays',m.observed_days,'firstObservedAt',lego_market.iso(m.first_observed_at),'lastObservedAt',lego_market.iso(m.last_observed_at),
+      'basis','monthly-median-of-rolling-6m-sales-average','source','Brick Owl','currency','GBP','condition',m.condition) order by m.month),'[]'::jsonb)
+      into monthly_history from lego_market.owl_monthly_observations m where m.set_num=set_id and m.condition=cond
+        and m.month>=(date_trunc('month',t at time zone 'UTC')-interval '35 months')::date;
+    perform lego_market.owl_refresh_capacity(false);
     err:=case when w.error_code is not null then w.error_code when not cfg.provider_configured then 'NOT_CONFIGURED'
       when not(worker->>'online')::boolean then 'COLLECTOR_OFFLINE' when w.summary is null then 'COLLECTION_PENDING' else null end;
     select jsonb_build_object('trackedProducts',count(*),
@@ -161,7 +331,7 @@ begin
         when w.summary#>>array[cond,'salesAverage6m'] is null then 'no-sales' else 'fresh' end,
       'sourceUrl',case when w.boid is not null then 'https://www.brickowl.com/boid/'||w.boid else null end,
       'observedAt',lego_market.iso(w.observed_at),'expiresAt',lego_market.iso(w.expires_at),
-      'current',w.summary->cond,'history',history,'collector',worker,'collection',collection,'errorCode',err));
+      'current',w.summary->cond,'history',history,'monthlyHistory',monthly_history,'collector',worker,'collection',collection,'capacity',lego_market.owl_capacity(),'errorCode',err));
   end if;
   if p_action='claim' then
     if p_payload<>'{}'::jsonb then return lego_market.owl_error('INVALID_REQUEST',400,0); end if;
@@ -181,6 +351,7 @@ begin
     if p_payload<>'{}'::jsonb then return lego_market.owl_error('INVALID_REQUEST',400,0); end if;
     if not cfg.provider_configured or not(worker->>'online')::boolean then
       return lego_market.result(200,jsonb_build_object('jobs',jobs)); end if;
+    perform lego_market.owl_refresh_capacity(false);
     -- 100 is a bounded transport batch, never a limit on registered products.
     for w in select * from lego_market.owl_watches where active and next_attempt_at<=t and (leased_until is null or leased_until<=t)
       order by next_attempt_at,requested_at desc,set_num limit 100 for update skip locked loop
@@ -265,10 +436,8 @@ begin
     next_attempt_at=at_time+interval '24 hours',error_code=null,lease_id=null,leased_until=null where set_num=w.set_num;
   foreach cond in array array['new','used'] loop
     if v_summary#>>array[cond,'salesAverage6m'] is not null then
-      insert into lego_market.owl_observations(set_num,condition,date,observed_at,value)
-      values(w.set_num,cond,(at_time at time zone 'UTC')::date,at_time,(v_summary#>>array[cond,'salesAverage6m'])::numeric)
-      on conflict(set_num,condition,date) do update set observed_at=excluded.observed_at,value=excluded.value
-        where excluded.observed_at>=lego_market.owl_observations.observed_at;
+      perform lego_market.owl_record_observation(w.set_num,cond,(at_time at time zone 'UTC')::date,at_time,
+        (v_summary#>>array[cond,'salesAverage6m'])::numeric);
     end if;
   end loop;
   update lego_market.owl_settings set last_success_at=greatest(last_success_at,at_time) where singleton;
@@ -281,4 +450,10 @@ grant execute on function lego_market.owl_error(text,integer,integer),lego_marke
 revoke all on function public.lego_brickowl_dispatch(text,jsonb,text) from public,anon,authenticated;
 grant execute on function public.lego_brickowl_dispatch(text,jsonb,text) to service_role;
 comment on table lego_market.owl_observations is 'Own UTC daily observations of Brick Owl rolling six-month sales-average guides, GBP. Not individual transaction history.';
+revoke all on function lego_market.owl_median(numeric[]),lego_market.owl_refresh_capacity(boolean),lego_market.owl_capacity(),lego_market.owl_rollup_history(),lego_market.owl_maintain_history(),lego_market.owl_record_observation(text,text,date,timestamptz,numeric) from public,anon,authenticated;
+grant execute on function lego_market.owl_median(numeric[]),lego_market.owl_refresh_capacity(boolean),lego_market.owl_capacity(),lego_market.owl_rollup_history(),lego_market.owl_maintain_history(),lego_market.owl_record_observation(text,text,date,timestamptz,numeric) to service_role;
+select lego_market.owl_rollup_history();
+update lego_market.owl_settings set daily_rows=(select count(*) from lego_market.owl_observations),monthly_rows=(select count(*) from lego_market.owl_monthly_observations) where singleton;
+select lego_market.owl_maintain_history();
+
 commit;

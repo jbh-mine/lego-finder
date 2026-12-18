@@ -228,3 +228,55 @@ test('public cloud collection metadata is optional for rollout and validated whe
   }
   assert.equal((await setup().request('/v1/brickowl/health')).response.status, 200);
 });
+
+function storageCapacity(overrides = {}) {
+  return { mode: 'normal', databaseBytes: 13000000, databaseBudgetBytes: 400000000, legoBytes: 200000,
+    legoBudgetBytes: 128000000, dailyRows: 1, dailyRowLimit: 100000, monthlyRows: 1, monthlyRowLimit: 500000,
+    dailyRetentionDays: 45, monthlyRetentionMonths: 36, historyWritesPaused: false, lastMaintenanceAt: new Date(NOW).toISOString(), ...overrides };
+}
+function monthlyPublicBody() {
+  return { schemaVersion: 1, provider: 'brickowl', query: { setNum: '10294-1', condition: 'new', currency: 'GBP' }, observedAt: new Date(NOW).toISOString(),
+    history: [{ date: '2026-12-18', observedAt: new Date(NOW).toISOString(), value: 100, basis: 'rolling-6m-sales-average', source: 'Brick Owl', currency: 'GBP', condition: 'new' }],
+    monthlyHistory: [{ month: '2026-12', value: 95, observedDays: 2, firstObservedAt: '2026-12-01T06:00:00Z', lastObservedAt: new Date(NOW).toISOString(),
+      basis: 'monthly-median-of-rolling-6m-sales-average', source: 'Brick Owl', currency: 'GBP', condition: 'new' }], capacity: storageCapacity() };
+}
+
+test('public storage metadata and authoritative month-to-date summaries preserve actual provenance', async () => {
+  for (const [mode, historyWritesPaused] of [['normal', false], ['compact', false], ['latest-only', true]]) {
+    const body = monthlyPublicBody(); body.capacity = storageCapacity({ mode, historyWritesPaused });
+    const app = setup({ rpc: async () => ({ httpStatus: 200, body }) });
+    const result = await app.request('/v1/brickowl/market/10294-1');
+    assert.equal(result.response.status, 200); assert.deepEqual(result.body, body);
+  }
+});
+
+test('invalid storage budgets, modes and monthly data fail closed at the RPC response boundary', async () => {
+  const changes = [
+    body => body.capacity.databaseBytes = -1,
+    body => body.capacity.databaseBudgetBytes = 0,
+    body => body.capacity.mode = 'unlimited',
+    body => body.capacity.historyWritesPaused = true,
+    body => body.capacity.collectorToken = TOKEN,
+    body => body.monthlyHistory[0].source = 'BrickLink',
+    body => body.monthlyHistory[0].currency = 'KRW',
+    body => body.monthlyHistory[0].condition = 'used',
+    body => body.monthlyHistory[0].observedDays = 32,
+    body => body.monthlyHistory[0].firstObservedAt = new Date(NOW + 1000).toISOString(),
+    body => body.monthlyHistory[0].lastObservedAt = '2026-12-17T06:00:00Z',
+    body => body.monthlyHistory.push({ ...body.monthlyHistory[0] }),
+    body => { body.monthlyHistory[0].observedDays = 1; body.monthlyHistory[0].firstObservedAt = new Date(NOW).toISOString(); },
+  ];
+  for (const change of changes) {
+    const body = monthlyPublicBody(); change(body);
+    const result = await setup({ rpc: async () => ({ httpStatus: 200, body }) }).request('/v1/brickowl/market/10294-1');
+    assert.equal(result.response.status, 503); assert.equal(result.body.error.code, 'STORAGE_UNAVAILABLE');
+    assert.equal(JSON.stringify(result.body).includes(TOKEN), false);
+  }
+});
+
+test('monthly evidence and capacity metadata remain optional for existing clients and health', async () => {
+  const body = { ok: true, storage: 'supabase', capacity: storageCapacity({ databaseBudgetBytes: 100000000, legoBudgetBytes: 5000000 }) };
+  const result = await setup({ rpc: async () => ({ httpStatus: 200, body }) }).request('/v1/brickowl/health');
+  assert.equal(result.response.status, 200); assert.deepEqual(result.body, body);
+  const previous = await setup().request('/v1/brickowl/health'); assert.equal(previous.response.status, 200);
+});

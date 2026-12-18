@@ -30,6 +30,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../brickowl.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../brickowl-price-rounding.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../brickowl-cloud.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../brickowl-capacity.sql', import.meta.url), 'utf8'));
 });
 after(async () => { if (db) await db.close(); });
 beforeEach(async () => { await db.exec('begin'); await db.query('update lego_market.settings set collector_token_hash=$1', [HASH]); });
@@ -307,4 +308,101 @@ test('additive cloud migration restores retired products while preserving prices
   assert.deepEqual((await db.query('select active from lego_market.owl_watches')).rows,[{active:true}]);
   const unrelated=(await db.query("select has_function_privilege('anon','public.lego_brickowl_dispatch(text,jsonb,text)','execute') as public_rpc,has_table_privilege('authenticated','public.kuji_probe','select') as kuji_grant,(select count(*)::int from public.kuji_probe) as kuji_rows,(select count(*)::int from lego_market.scopes) as legacy_scopes")).rows[0];
   assert.deepEqual(unrelated,{public_rpc:false,kuji_grant:true,kuji_rows:1,legacy_scopes:0});
+});
+
+
+test('capacity and monthly observations have a separate honest public contract and private access', async () => {
+  const job=await claim();assert.equal((await dispatch('publish',published(job))).httpStatus,200);
+  const result=(await watch()).body;
+  assert.equal(result.history.length,1);assert.equal(result.monthlyHistory.length,1);
+  const month=result.monthlyHistory[0];
+  assert.deepEqual(Object.keys(month).sort(),['month','value','observedDays','firstObservedAt','lastObservedAt','basis','source','currency','condition'].sort());
+  assert.equal(month.month,new Date().toISOString().slice(0,7));assert.equal(month.value,100);assert.equal(month.observedDays,1);
+  assert.equal(month.basis,'monthly-median-of-rolling-6m-sales-average');assert.equal(month.source,'Brick Owl');assert.equal(month.currency,'GBP');assert.equal(month.condition,'new');
+  assert.deepEqual(Object.keys(result.capacity).sort(),['mode','databaseBytes','databaseBudgetBytes','legoBytes','legoBudgetBytes','dailyRows','dailyRowLimit','monthlyRows','monthlyRowLimit','dailyRetentionDays','monthlyRetentionMonths','historyWritesPaused','lastMaintenanceAt'].sort());
+  assert.equal(result.capacity.databaseBudgetBytes,400000000);assert.equal(result.capacity.legoBudgetBytes,128000000);
+  assert.equal(result.capacity.dailyRetentionDays,45);assert.equal(result.capacity.monthlyRetentionMonths,36);
+  assert.equal(result.capacity.dailyRows,2);assert.equal(result.capacity.monthlyRows,2);assert.equal(result.capacity.historyWritesPaused,false);
+  const privateAccess=(await db.query("select has_table_privilege('anon','lego_market.owl_monthly_observations','select') as anon_months,has_table_privilege('authenticated','lego_market.owl_monthly_observations','select') as auth_months,has_table_privilege('service_role','lego_market.owl_observations','truncate') as service_daily_reclaim,has_table_privilege('service_role','lego_market.owl_monthly_observations','truncate') as no_monthly_reclaim,has_function_privilege('anon','lego_market.owl_maintain_history()','execute') as anon_maintenance")).rows[0];
+  assert.deepEqual(privateAccess,{anon_months:false,auth_months:false,service_daily_reclaim:true,no_monthly_reclaim:false,anon_maintenance:false});
+});
+
+test('same UTC day price changes replace its vector slot without adding another observation', async () => {
+  const first=published(await claim());assert.equal((await dispatch('publish',first)).httpStatus,200);
+  await db.exec("update lego_market.owl_watches set next_attempt_at=clock_timestamp()-interval '1 second'; update lego_market.owl_settings set last_claim_at=null");
+  const second=published((await dispatch('claim')).body.job,120);assert.equal((await dispatch('publish',second)).httpStatus,200);
+  const response=(await watch()).body;
+  assert.equal(response.history.length,1);assert.equal(response.history[0].value,120);
+  assert.equal(response.monthlyHistory.length,1);assert.equal(response.monthlyHistory[0].value,120);assert.equal(response.monthlyHistory[0].observedDays,1);
+  const state=(await db.query("select observed_days,(select count(*)::int from unnest(day_values) v where v is not null) as slots from lego_market.owl_monthly_observations where condition='new'")).rows[0];
+  assert.deepEqual(state,{observed_days:1,slots:1});assert.equal(response.capacity.dailyRows,2);assert.equal(response.capacity.monthlyRows,2);
+});
+
+test('old raw observations compact to exact decimal monthly medians without invented dates', async () => {
+  await watch();
+  const date=(await db.query("select (date_trunc('month',clock_timestamp() at time zone 'UTC')-interval '3 months')::date::text as month")).rows[0].month;
+  for(const [day,value]of[[2,0.1],[3,0.2]]){const d=date.slice(0,8)+String(day).padStart(2,'0');await db.query("insert into lego_market.owl_observations(set_num,condition,date,observed_at,value) values('10294-1','new',$1,$2,$3)",[d,d+'T12:00:00.000Z',value]);}
+  await db.exec('select lego_market.owl_maintain_history()');
+  const rows=(await db.query("select value::text,observed_days,day_values is null as vector_released from lego_market.owl_monthly_observations")).rows;
+  assert.deepEqual(rows,[{value:'0.15000000000000000000',observed_days:2,vector_released:true}]);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,0);
+  const result=(await watch()).body;assert.deepEqual(result.history,[]);assert.equal(result.monthlyHistory[0].value,0.15);assert.equal(result.monthlyHistory[0].observedDays,2);
+  assert.equal(result.monthlyHistory[0].firstObservedAt,date.slice(0,8)+'02T12:00:00.000Z');assert.equal(result.monthlyHistory[0].lastObservedAt,date.slice(0,8)+'03T12:00:00.000Z');
+  await db.exec('select lego_market.owl_maintain_history()');
+  assert.deepEqual((await db.query("select value::text,observed_days,day_values is null as vector_released from lego_market.owl_monthly_observations")).rows,rows);
+});
+
+test('logical daily capacity pruning preserves the full exact current month median', async () => {
+  await watch();
+  const month=new Date().toISOString().slice(0,7);
+  for(let day=1;day<=10;day++){const d=month+'-'+String(day).padStart(2,'0');await db.query('select lego_market.owl_record_observation($1,$2,$3,$4,$5)',['10294-1','new',d,d+'T12:00:00.000Z',day]);}
+  await db.exec('update lego_market.owl_settings set daily_row_limit=3; select lego_market.owl_maintain_history()');
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,2);
+  let point=(await watch()).body.monthlyHistory[0];assert.equal(point.value,5.5);assert.equal(point.observedDays,10);
+  const d=month+'-10';await db.query('select lego_market.owl_record_observation($1,$2,$3,$4,$5)',['10294-1','new',d,d+'T13:00:00.000Z',100]);
+  point=(await watch()).body.monthlyHistory[0];assert.equal(point.value,5.5);assert.equal(point.observedDays,10);
+  assert.equal((await watch()).body.capacity.dailyRows,2);
+});
+
+test('monthly row and age budgets keep the newest available history without removing current prices', async () => {
+  await watch();
+  await db.exec("insert into lego_market.owl_observations(set_num,condition,date,observed_at,value) select '10294-1','new',(date_trunc('month',clock_timestamp() at time zone 'UTC')-make_interval(months=>i))::date+1,(date_trunc('month',clock_timestamp() at time zone 'UTC')-make_interval(months=>i))+interval '1 day 12 hours',100+i from generate_series(1,7) i");
+  await db.exec('update lego_market.owl_settings set monthly_row_limit=4; select lego_market.owl_maintain_history()');
+  const result=(await watch()).body;assert.equal(result.monthlyHistory.length,3);assert.ok(result.monthlyHistory[0].month<result.monthlyHistory[2].month);
+  assert.deepEqual(result.monthlyHistory.map(p=>p.value),[103,102,101]);assert.ok(result.capacity.monthlyRows<=result.capacity.monthlyRowLimit);
+  assert.deepEqual((await db.query('select active from lego_market.owl_watches')).rows,[{active:true}]);
+});
+
+test('physical pressure reclaims only represented raw history and preserves live collection', async () => {
+  const before=published(await claim());assert.equal((await dispatch('publish',before)).httpStatus,200);
+  const saved=(await watch()).body.monthlyHistory;
+  await db.exec('update lego_market.owl_settings set database_budget_bytes=1; select lego_market.owl_maintain_history()');
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,0);
+  const pressured=(await watch()).body;assert.equal(pressured.capacity.mode,'latest-only');assert.equal(pressured.capacity.historyWritesPaused,true);assert.equal(pressured.current.salesAverage6m,100);assert.deepEqual(pressured.monthlyHistory,saved);
+  await db.exec("update lego_market.owl_watches set next_attempt_at=clock_timestamp()-interval '1 second'; update lego_market.owl_settings set last_claim_at=null");
+  const next=(await dispatch('claim')).body.job;assert.ok(next);assert.equal((await dispatch('publish',published(next,130))).httpStatus,200);
+  const after=(await watch()).body;assert.equal(after.status,'fresh');assert.equal(after.current.salesAverage6m,130);assert.deepEqual(after.history,[]);assert.equal(after.monthlyHistory[0].value,130);assert.equal(after.monthlyHistory[0].observedDays,1);
+  assert.equal((await watch('99999-1')).body.error.code,'STORAGE_CAPACITY');assert.equal((await db.query('select count(*)::int as n from lego_market.owl_watches')).rows[0].n,1);
+  assert.deepEqual((await db.query('select count(*)::int as n from public.kuji_probe')).rows,[{n:1}]);
+});
+
+test('capacity migration is repeatable without overwriting monthly vectors or existing observations', async () => {
+  assert.equal((await dispatch('publish',published(await claim()))).httpStatus,200);
+  const before=(await watch()).body;
+  const migration=(await readFile(new URL('../brickowl-capacity.sql',import.meta.url),'utf8')).replace(/^begin;$/gm,'').replace(/^commit;$/gm,'');
+  await db.exec(migration);
+  const after=(await watch()).body;
+  assert.deepEqual(after.current,before.current);assert.deepEqual(after.history,before.history);assert.deepEqual(after.monthlyHistory,before.monthlyHistory);
+  assert.equal(after.capacity.dailyRows,2);assert.equal(after.capacity.monthlyRows,2);
+});
+
+
+test('empty raw history with allocated pages is physically reclaimed under pressure', async () => {
+  assert.equal((await dispatch('publish',published(await claim()))).httpStatus,200);
+  const allocated=(await db.query("select pg_relation_size('lego_market.owl_observations'::regclass)::int as bytes")).rows[0].bytes;
+  assert.ok(allocated>0);
+  await db.exec("update lego_market.owl_observations set date=(clock_timestamp() at time zone 'UTC')::date-46; update lego_market.owl_settings set database_budget_bytes=1; select lego_market.owl_maintain_history()");
+  const after=(await db.query("select pg_relation_size('lego_market.owl_observations'::regclass)::int as bytes,(select count(*)::int from lego_market.owl_observations) as rows")).rows[0];
+  assert.deepEqual(after,{bytes:0,rows:0});
+  assert.equal((await watch()).body.current.salesAverage6m,100);
 });

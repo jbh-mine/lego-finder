@@ -1,4 +1,5 @@
 export const BRICKOWL_HISTORY_BASIS = 'rolling-6m-sales-average';
+export const BRICKOWL_MONTHLY_BASIS = 'monthly-median-of-rolling-6m-sales-average';
 export const BRICKOWL_MIN_DAYS = 180;
 export const BRICKOWL_MIN_MONTHS = 6;
 export const BRICKOWL_DAMPING = 0.9;
@@ -7,6 +8,10 @@ const DAY = 86400000;
 const LOW_SLOPE = Math.log(0.5);
 const HIGH_SLOPE = Math.log(1.5);
 export const positiveOwlPrice = value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= BRICKOWL_PRICE_LIMIT;
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const exactFields = (value, names) => object(value) && Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
+const monthFields = ['month', 'value', 'observedDays', 'firstObservedAt', 'lastObservedAt', 'basis', 'source', 'currency', 'condition'];
+const capacityFields = ['mode', 'databaseBytes', 'databaseBudgetBytes', 'legoBytes', 'legoBudgetBytes', 'dailyRows', 'dailyRowLimit', 'monthlyRows', 'monthlyRowLimit', 'dailyRetentionDays', 'monthlyRetentionMonths', 'historyWritesPaused', 'lastMaintenanceAt'];
 
 export function owlTimestamp(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) &&
@@ -20,6 +25,25 @@ export function isBrickOwlHistoryRow(row, condition, now = Date.now(), latestAt 
   return row.observedAt.slice(0, 10) === row.date && observed <= now && observed <= latestAt &&
     row.basis === BRICKOWL_HISTORY_BASIS && row.source === 'Brick Owl' && row.currency === 'GBP' &&
     ['new', 'used'].includes(condition) && row.condition === condition && positiveOwlPrice(row.value);
+}
+export function isBrickOwlMonthlyHistoryRow(row, condition, now = Date.now(), latestAt = now) {
+  if (!exactFields(row, monthFields) || typeof row.month !== 'string' || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(row.month) ||
+      !owlTimestamp(row.firstObservedAt) || !owlTimestamp(row.lastObservedAt) ||
+      row.firstObservedAt.slice(0, 7) !== row.month || row.lastObservedAt.slice(0, 7) !== row.month ||
+      row.basis !== BRICKOWL_MONTHLY_BASIS || row.source !== 'Brick Owl' || row.currency !== 'GBP' ||
+      !['new', 'used'].includes(condition) || row.condition !== condition || !positiveOwlPrice(row.value) ||
+      !Number.isSafeInteger(row.observedDays) || row.observedDays < 1) return false;
+  const first = Date.parse(row.firstObservedAt), last = Date.parse(row.lastObservedAt);
+  const daySpan = (Date.parse(row.lastObservedAt.slice(0, 10)) - Date.parse(row.firstObservedAt.slice(0, 10))) / DAY;
+  return first <= last && last <= now && last <= latestAt && row.observedDays >= (daySpan > 0 ? 2 : 1) && row.observedDays <= daySpan + 1;
+}
+export function isBrickOwlCapacity(value) {
+  if (!exactFields(value, capacityFields) || !['normal', 'compact', 'latest-only'].includes(value.mode) ||
+      typeof value.historyWritesPaused !== 'boolean' || value.historyWritesPaused !== (value.mode === 'latest-only') ||
+      !(value.lastMaintenanceAt === null || owlTimestamp(value.lastMaintenanceAt))) return false;
+  const zeroAllowed = ['databaseBytes', 'legoBytes', 'dailyRows', 'monthlyRows'];
+  return [...zeroAllowed, 'databaseBudgetBytes', 'legoBudgetBytes', 'dailyRowLimit', 'monthlyRowLimit', 'dailyRetentionDays', 'monthlyRetentionMonths']
+    .every(name => Number.isSafeInteger(value[name]) && value[name] >= (zeroAllowed.includes(name) ? 0 : 1));
 }
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
@@ -36,13 +60,12 @@ export function dampedOwlValue(price, annualLogSlope, months) {
   return price * Math.exp(boundedSlope(annualLogSlope) * dampedMonths / 12);
 }
 
-// Forecast the rolling sales guide itself. Daily captures are observations of
-// overlapping six-month windows, not independent sales or transaction dates.
-// Pair-slope percentiles describe conditional scenarios, never probabilities.
+// Retained daily points and exact monthly summaries are separate evidence.
+// A monthly summary is never expanded into invented daily prices or trades.
 export function estimateBrickOwlGuide(data, years = 3, now = Date.now()) {
   const reasons = [], history = [], monthlyHistory = [];
   const result = { available: false, reasons, history, monthlyHistory, count: 0, monthCount: 0, spanDays: 0,
-    series: [], annualRatePct: null, model: null };
+    archivedObservationDays: 0, totalObservedDays: 0, series: [], annualRatePct: null, model: null };
   if (![3, 5].includes(years)) { reasons.push('invalid-period'); return result; }
   const condition = data && data.query && data.query.condition;
   const observedAt = Date.parse(data && data.observedAt), expiresAt = Date.parse(data && data.expiresAt);
@@ -50,26 +73,45 @@ export function estimateBrickOwlGuide(data, years = 3, now = Date.now()) {
   const input = data && Array.isArray(data.history) ? data.history : [];
   const valid = input.filter(row => isBrickOwlHistoryRow(row, condition, now, observedAt));
   if (!data || !Array.isArray(data.history) || valid.length !== input.length) reasons.push('invalid-history');
+  const monthlyInput = data && Object.hasOwn(data, 'monthlyHistory') ? data.monthlyHistory : [];
+  const validMonthly = Array.isArray(monthlyInput) ? monthlyInput.filter(row => isBrickOwlMonthlyHistoryRow(row, condition, now, observedAt)) : [];
+  if (!Array.isArray(monthlyInput) || validMonthly.length !== monthlyInput.length || new Set(validMonthly.map(row => row.month)).size !== validMonthly.length) reasons.push('invalid-history');
   const daily = new Map();
   valid.forEach(row => {
     const existing = daily.get(row.date);
     if (!existing || Date.parse(row.observedAt) > Date.parse(existing.observedAt)) daily.set(row.date, row);
   });
   history.push(...[...daily.values()].sort((a, b) => a.date.localeCompare(b.date)));
-  const grouped = new Map();
+  const grouped = new Map(), summaries = new Map(validMonthly.map(row => [row.month, row]));
   history.forEach(row => {
     const month = row.date.slice(0, 7);
     if (!grouped.has(month)) grouped.set(month, []);
-    grouped.get(month).push(row.value);
+    grouped.get(month).push(row);
   });
-  grouped.forEach((values, month) => monthlyHistory.push({ month, value: median(values), observations: values.length,
-    monthIndex: Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 }));
+  summaries.forEach((row, month) => {
+    const overlapping = grouped.get(month) || [];
+    const coversDaily = row.observedDays >= overlapping.length && overlapping.every(point =>
+      Date.parse(point.observedAt) >= Date.parse(row.firstObservedAt) && Date.parse(point.observedAt) <= Date.parse(row.lastObservedAt));
+    const fullDailyMedian = overlapping.length && row.observedDays === overlapping.length ? median(overlapping.map(point => point.value)) : null;
+    const tolerance = Math.max(1, row.value) * Number.EPSILON * 4;
+    if (!coversDaily || (fullDailyMedian !== null && Math.abs(fullDailyMedian - row.value) > tolerance)) reasons.push('invalid-history');
+    result.archivedObservationDays += Math.max(0, row.observedDays - overlapping.length);
+  });
+  const months = [...new Set([...grouped.keys(), ...summaries.keys()])].sort();
+  months.forEach(month => {
+    const summary = summaries.get(month), rows = grouped.get(month) || [];
+    monthlyHistory.push({ month, value: summary ? summary.value : median(rows.map(row => row.value)),
+      observations: summary ? summary.observedDays : rows.length, compacted: Boolean(summary),
+      monthIndex: Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 });
+  });
   result.count = history.length; result.monthCount = monthlyHistory.length;
-  result.spanDays = history.length > 1 ? Math.floor((Date.parse(history[history.length - 1].date) - Date.parse(history[0].date)) / DAY) : 0;
+  result.totalObservedDays = result.count + result.archivedObservationDays;
+  const bounds = [...history.map(row => row.observedAt), ...validMonthly.flatMap(row => [row.firstObservedAt, row.lastObservedAt])].sort();
+  result.spanDays = bounds.length > 1 ? Math.floor((Date.parse(bounds[bounds.length - 1].slice(0, 10)) - Date.parse(bounds[0].slice(0, 10))) / DAY) : 0;
   if (result.spanDays < BRICKOWL_MIN_DAYS) reasons.push('short-span');
   if (monthlyHistory.length < BRICKOWL_MIN_MONTHS) reasons.push('insufficient-months');
   if (!positiveOwlPrice(data && data.current && data.current.salesAverage6m)) reasons.push('missing-sales-guide');
-  const latestAt = history.length ? Date.parse(history[history.length - 1].observedAt) : NaN;
+  const latestAt = bounds.length ? Math.max(...bounds.map(value => Date.parse(value))) : NaN;
   if (!data || data.status !== 'fresh' || !owlTimestamp(data.observedAt) || !owlTimestamp(data.expiresAt) ||
       observedAt > now || expiresAt <= now || now - observedAt > 2 * DAY || !Number.isFinite(latestAt) || now - latestAt > 2 * DAY) reasons.push('stale-guide');
   if (reasons.length) return result;

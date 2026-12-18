@@ -4,7 +4,7 @@ GitHub Pages에서 동작하는 레고 세트 검색 및 컬렉션 관리 웹앱
 
 > **라이브 데모**: https://jbh-mine.github.io/lego-finder
 
-현재 자동 가격 수집은 무료 GitHub Actions와 기존 Kuji Supabase에 연결됩니다. PC 종료와 관계없이 실행되며 희소가치에서 조회한 제품 전체를 지속 갱신 목록에 등록합니다. 고정 50개 제한은 제거했습니다. GBP 판매 집계·호가와 일별 관측은 출처·시각을 구분해 표시합니다. [클라우드 운영·무료 한도](docs/MARKET_BRICKOWL.md)와 [실행 상태](https://github.com/jbh-mine/lego-finder/actions/workflows/collect-brickowl.yml)를 확인하세요.
+현재 자동 가격 수집은 무료 GitHub Actions와 기존 Kuji Supabase에 연결됩니다. PC 종료와 관계없이 실행되며 희소가치에서 조회한 제품 전체를 지속 갱신 목록에 등록합니다. 고정 50개 제한은 제거했습니다. GBP 판매 집계·호가와 일별 관측은 출처·시각을 구분해 표시합니다. [클라우드 운영·비활성 중지 예방·DB 이력 관리](docs/MARKET_BRICKOWL.md)와 [실행 상태](https://github.com/jbh-mine/lego-finder/actions/workflows/collect-brickowl.yml)를 확인하세요.
 
 ---
 
@@ -203,7 +203,7 @@ npm run deploy
 
 ## 가격 데이터 업데이트
 
-현재 가격 자동 수집은 [Brick Owl + 무료 GitHub Actions + Kuji Supabase](docs/MARKET_BRICKOWL.md) 구성입니다. 매시간 작업이 갱신 기한이 지난 검색 제품을 일괄 처리하며 제품별 가격은 24시간 간격으로 갱신합니다. 전체 가격 자료를 UTC 하루 한 번 받아 재사용하므로 고정 50개·7일 미조회·하루 200제품 제한이 없습니다. 공급원·GitHub·Supabase의 무료 서비스 한도와 예약 지연 조건은 운영 안내에 명시했습니다.
+현재 가격 자동 수집은 [Brick Owl + 무료 GitHub Actions + Kuji Supabase](docs/MARKET_BRICKOWL.md) 구성입니다. 매시간 작업이 갱신 기한이 지난 검색 제품을 일괄 처리하며 제품별 가격은 24시간 간격으로 갱신합니다. 전체 가격 자료를 UTC 하루 한 번 받아 재사용하므로 고정 50개·7일 미조회·하루 200제품 제한이 없습니다. 주간 실제 운영 보고서를 자동 커밋해 비활성 중지를 예방하고, 일별 원본·월별 중앙값 압축과 용량 안전선으로 이력을 관리합니다. 공급원·GitHub·Supabase의 무료 서비스 한도와 예약 지연 조건은 운영 안내에 명시했습니다.
 
 카드 등록 없는 무료 서버 구성: [alwaysdata 배포 안내](docs/MARKET_FREE_HOSTING.md). 실제 계정·API 키 연결 전에는 수집이 시작되지 않습니다.
 

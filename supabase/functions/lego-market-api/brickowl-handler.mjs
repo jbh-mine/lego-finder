@@ -62,6 +62,45 @@ function validCollection(value) {
     Number.isSafeInteger(value.dueProducts) && value.dueProducts >= 0 && value.dueProducts <= value.trackedProducts &&
     value.productLimit === null && value.refreshHours === 24 && value.scheduleMinutes === 60;
 }
+const MONTHLY_FIELDS = ['month', 'value', 'observedDays', 'firstObservedAt', 'lastObservedAt', 'basis', 'source', 'currency', 'condition'];
+const CAPACITY_FIELDS = ['mode', 'databaseBytes', 'databaseBudgetBytes', 'legoBytes', 'legoBudgetBytes', 'dailyRows', 'dailyRowLimit', 'monthlyRows', 'monthlyRowLimit', 'dailyRetentionDays', 'monthlyRetentionMonths', 'historyWritesPaused', 'lastMaintenanceAt'];
+function validCapacity(value) {
+  if (!fields(value, CAPACITY_FIELDS) || !['normal', 'compact', 'latest-only'].includes(value.mode) ||
+      typeof value.historyWritesPaused !== 'boolean' || value.historyWritesPaused !== (value.mode === 'latest-only') ||
+      !(value.lastMaintenanceAt === null || timestamp(value.lastMaintenanceAt))) return false;
+  const zeroAllowed = ['databaseBytes', 'legoBytes', 'dailyRows', 'monthlyRows'];
+  return [...zeroAllowed, 'databaseBudgetBytes', 'legoBudgetBytes', 'dailyRowLimit', 'monthlyRowLimit', 'dailyRetentionDays', 'monthlyRetentionMonths']
+    .every(name => Number.isSafeInteger(value[name]) && value[name] >= (zeroAllowed.includes(name) ? 0 : 1));
+}
+function validMonthlyHistory(rows, body, now) {
+  if (!Array.isArray(rows) || rows.length > 1200 || new Set(rows.map(row => row?.month)).size !== rows.length) return false;
+  if (!rows.length) return true;
+  const condition = body.query?.condition;
+  if (!['new', 'used'].includes(condition) || !timestamp(body.observedAt) || !Array.isArray(body.history)) return false;
+  for (const row of rows) {
+    if (!fields(row, MONTHLY_FIELDS) || typeof row.month !== 'string' || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(row.month) ||
+        !timestamp(row.firstObservedAt) || !timestamp(row.lastObservedAt) || row.firstObservedAt.slice(0, 7) !== row.month || row.lastObservedAt.slice(0, 7) !== row.month ||
+        row.source !== 'Brick Owl' || row.currency !== 'GBP' || row.condition !== condition || row.basis !== 'monthly-median-of-rolling-6m-sales-average' ||
+        !positive(row.value) || row.value > 1e9 || !Number.isSafeInteger(row.observedDays) || row.observedDays < 1) return false;
+    const first = Date.parse(row.firstObservedAt), last = Date.parse(row.lastObservedAt);
+    if (first > last || last > now || last > Date.parse(body.observedAt) ||
+        row.observedDays < (row.firstObservedAt.slice(0, 10) === row.lastObservedAt.slice(0, 10) ? 1 : 2) ||
+        row.observedDays > (Date.parse(row.lastObservedAt.slice(0, 10)) - Date.parse(row.firstObservedAt.slice(0, 10))) / 86400000 + 1) return false;
+    const daily = new Map();
+    for (const point of body.history.filter(point => typeof point?.date === 'string' && point.date.slice(0, 7) === row.month)) {
+      if (!timestamp(point.observedAt) || Date.parse(point.observedAt) < first || Date.parse(point.observedAt) > last || !positive(point.value)) return false;
+      const previous = daily.get(point.date);
+      if (!previous || Date.parse(previous.observedAt) < Date.parse(point.observedAt)) daily.set(point.date, point);
+    }
+    if (daily.size > row.observedDays) return false;
+    if (daily.size && daily.size === row.observedDays) {
+      const prices = [...daily.values()].map(point => point.value).sort((a, b) => a - b), middle = Math.floor(prices.length / 2);
+      const exactMedian = prices.length % 2 ? prices[middle] : (prices[middle - 1] + prices[middle]) / 2;
+      if (Math.abs(exactMedian - row.value) > Math.max(1, row.value) * Number.EPSILON * 4) return false;
+    }
+  }
+  return true;
+}
 function validateBatchResult(action, body, payload) {
   if (action === 'claim_batch') {
     if (!fields(body, ['jobs']) || !Array.isArray(body.jobs) || body.jobs.length > 100) return false;
@@ -176,6 +215,8 @@ export function createOwlHandler({ rpc, now = Date.now, allowedOrigin = ORIGIN, 
       if (!object(result) || !Number.isInteger(result.httpStatus) || result.httpStatus < 200 || result.httpStatus > 599 || result.httpStatus === 204 || !object(result.body)) fail(503, 'STORAGE_UNAVAILABLE', 30);
       if (result.httpStatus < 300 && (!validateBatchResult(action, result.body, payload) ||
           (Object.hasOwn(result.body, 'collection') && !validCollection(result.body.collection)) ||
+          (Object.hasOwn(result.body, 'capacity') && !validCapacity(result.body.capacity)) ||
+          (Object.hasOwn(result.body, 'monthlyHistory') && !validMonthlyHistory(result.body.monthlyHistory, result.body, now())) ||
           (result.body.collector && Object.hasOwn(result.body.collector, 'mode') && !['pc', 'github-actions'].includes(result.body.collector.mode)))) fail(503, 'STORAGE_UNAVAILABLE', 30);
       return send(result.httpStatus, result.body);
     } catch (error) {
