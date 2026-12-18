@@ -164,3 +164,43 @@ test('a long GitHub retry delay survives the daily boundary', async () => {
   await tick(1545, 'requested');
   assert.equal((await state()).calls, 2);
 });
+
+test('dispatch uses only the fixed endpoint, UTC slot and Actions credential; never records a raw reply', async () => {
+  // A local HTTP stub checks the exact request. No network access or credentials.
+  const sql = await readFile(new URL('../content-recovery.sql', import.meta.url), 'utf8');
+  const start = sql.indexOf('create or replace function lego_content.dispatch(');
+  const end = sql.indexOf('create or replace function lego_content.tick()');
+  assert.ok(start > 0 && end > start);
+  await db.exec(`
+    create schema vault;
+    create table vault.decrypted_secrets(name text, decrypted_secret text);
+    create schema lego_content_http;
+    create type lego_content_http.http_header as (field text, value text);
+    create type lego_content_http.http_request as (method text,uri text,headers lego_content_http.http_header[],content_type text,content text);
+    create function lego_content_http.http_header(text,text) returns lego_content_http.http_header language sql as $$ select row($1,$2)::lego_content_http.http_header $$;
+    create function lego_content_http.http(req lego_content_http.http_request)
+    returns table(status integer,headers lego_content_http.http_header[],content text) language plpgsql as $$
+    begin
+      if req.method <> 'POST' or req.uri <> 'https://api.github.com/repos/jbh-mine/lego-finder/actions/workflows/refresh-content.yml/dispatches'
+        or req.content_type <> 'application/json' or req.content::jsonb <> '{"ref":"main","inputs":{"recovery_slot":"2026-12-18"}}'::jsonb
+        or not exists(select 1 from unnest(req.headers) where field='Authorization' and value='Bearer github_pat_'||repeat('x',50))
+        or not exists(select 1 from unnest(req.headers) where field='X-GitHub-Api-Version' and value='2026-03-10')
+      then raise exception 'unexpected request'; end if;
+      update public.mock set calls=calls+1;
+      return query select (response->>'status')::int,
+        array[lego_content_http.http_header('Retry-After','7200')],response::text from public.mock;
+    end $$;
+  `);
+  await db.exec(sql.slice(start, end));
+  const dispatch = async () => (await row('select lego_content.dispatch($1::timestamptz) result', [at(0)])).result;
+  assert.deepEqual(await dispatch(), { state: 'missing_token' });
+  await db.exec("insert into vault.decrypted_secrets values('lego_content_dispatch_token','bad')");
+  assert.deepEqual(await dispatch(), { state: 'invalid_token' });
+  assert.equal((await state()).calls, 0);
+  await db.exec("update vault.decrypted_secrets set decrypted_secret='github_pat_'||repeat('x',50)");
+  await feed(manual, manual, [], { status: 200, workflow_run_id: 123456789012, raw: 'do not store' });
+  assert.deepEqual(await dispatch(), { state: 'requested', status: 200, id: '123456789012' });
+  await feed(manual, manual, [], { status: 429, raw: 'private' });
+  assert.deepEqual(await dispatch(), { state: 'rate_limited', status: 429, retry_seconds: 7200 });
+  assert.equal((await state()).calls, 2);
+});

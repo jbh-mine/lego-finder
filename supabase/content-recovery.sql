@@ -32,6 +32,14 @@ create table if not exists lego_content.recovery (
   last_verified_run_id text
 );
 alter table lego_content.recovery enable row level security;
+-- The cron job runs as the table owner. Reject application roles even if
+-- another migration accidentally adds a permissive policy and grants.
+do $$
+begin
+  if not exists (select 1 from pg_policy where polrelid='lego_content.recovery'::regclass and polname='owner_only') then
+    create policy owner_only on lego_content.recovery as restrictive for all to public using (false) with check (false);
+  end if;
+end $$;
 revoke all on lego_content.recovery from public, anon, authenticated, service_role;
 insert into lego_content.recovery(singleton) values(true) on conflict do nothing;
 
