@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "weekStarting": "2026-12-14",
+  "checkedAt": "2026-12-18T06:11:09.328Z",
+  "sourceCommit": "d6dc163f069016eb772eff2382255d005b340527",
+  "workflowRun": "https://github.com/jbh-mine/lego-finder/actions/runs/50237819952",
+  "collectionResult": "success",
+  "health": {
+    "reachable": true,
+    "provider": "brickowl",
+    "configured": true,
+    "collector": {
+      "mode": "github-actions",
+      "online": true,
+      "configured": true,
+      "lastSeenAt": "2026-12-18T06:10:42.345Z",
+      "lastSuccessAt": "2026-12-18T05:24:34.631Z"
+    },
+    "collection": {
+      "trackedProducts": 5,
+      "dueProducts": 0,
+      "productLimit": null,
+      "refreshHours": 24,
+      "scheduleMinutes": 60
+    },
+    "capacity": {
+      "mode": "normal",
+      "databaseBytes": 13413523,
+      "legoBytes": 229376,
+      "dailyRows": 7,
+      "monthlyRows": 7,
+      "historyWritesPaused": false
+    }
+  }
+}
