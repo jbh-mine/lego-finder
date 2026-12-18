@@ -180,5 +180,9 @@ export async function startCollector({ env = process.env, args = process.argv.sl
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  startCollector().catch(error => { console.error(JSON.stringify({ event: 'collector', state: 'failed', errorCode: error instanceof CollectorError ? error.code : 'UPSTREAM_FAILED' })); process.exitCode = 1; });
+  const operations = [startCollector()];
+  if (process.env.BRICKOWL_COLLECTION_ENABLED === '1') {
+    operations.push(import('./brickowl-collector.mjs').then(module => module.startBrickOwlCollector()));
+  }
+  Promise.all(operations).catch(error => { console.error(JSON.stringify({ event: 'collector', state: 'failed', errorCode: error instanceof CollectorError ? error.code : 'UPSTREAM_FAILED' })); process.exitCode = 1; });
 }

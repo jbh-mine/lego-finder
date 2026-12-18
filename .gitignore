@@ -34,3 +34,5 @@ yarn-error.log*
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+/server/market-api/secrets/

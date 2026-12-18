@@ -31,6 +31,18 @@ beforeEach(() => {
 const originalFetch = global.fetch;
 afterEach(() => { jest.restoreAllMocks(); global.fetch = originalFetch; });
 function open(url = '/scarcity') {
+  const legacyFetch = global.fetch;
+  // Keep each provider's contract distinct while exercising the integrated page.
+  global.fetch = jest.fn((address, options) => {
+    if (String(address).includes('/v1/brickowl/market/')) {
+      const parsed = new URL(address);
+      return Promise.resolve({ ok: true, json: async () => ({ schemaVersion: 1, provider: 'brickowl',
+        query: { setNum: decodeURIComponent(parsed.pathname.split('/').pop()), condition: parsed.searchParams.get('condition'), currency: 'GBP' },
+        status: 'pending', sourceUrl: null, observedAt: null, expiresAt: null, current: null, history: [],
+        collector: { online: false, configured: false, lastSeenAt: null, lastSuccessAt: null }, errorCode: 'NOT_CONFIGURED' }) });
+    }
+    return legacyFetch(address, options);
+  });
   useSearchParams.mockReturnValue([new URL(url, 'https://example.test').searchParams, jest.fn()]);
   return render(<ScarcityPage />);
 }

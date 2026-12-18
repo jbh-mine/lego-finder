@@ -4,6 +4,7 @@ import { LineChart, Line, Area, ComposedChart, XAxis, YAxis, CartesianGrid, Tool
 import { useLanguage } from '../contexts/LanguageContext';
 import { Loading } from '../components/Loading';
 import PublicPriceCard from '../components/PublicPriceCard';
+import BrickOwlMarket from '../components/BrickOwlMarket';
 import { searchSets, getSetDetail } from '../utils/api';
 import { translateSearchQuery, getIpSearchTerms } from '../utils/searchDict';
 import { recomputeForPeriod, computePriceScenario, SUPPORTED_PERIODS } from '../utils/scarcityProjection';
@@ -180,6 +181,7 @@ function ScarcityPage() {
         <div><div style={muted}>{analysis.setNum}</div><h2 style={{ margin: '4px 0' }}>{analysis.name}</h2>
           <div style={muted}>{analysis.year} · {analysis.numParts.toLocaleString()} pcs</div><Link to={'/set/' + analysis.setNum}>{text.detail}</Link></div>
       </section>
+      <BrickOwlMarket key={'owl:' + analysis.setNum} setNum={analysis.setNum} server={api.server} lang={lang} />
       <PublicPriceCard key={analysis.setNum} setNum={analysis.setNum} lang={lang} />
       <section style={card}>
         <strong>{liveMode ? text.liveMode : text.snapshotMode}</strong>
