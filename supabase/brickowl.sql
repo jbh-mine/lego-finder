@@ -67,15 +67,17 @@ begin
         end if;
       end if;
     end loop;
+    -- Provider averages have two decimals; extrema can have three. Preserve both
+    -- and allow only the average's half-cent rounding error, never inverted extrema.
     if (v->>'salesMin6m')::numeric>(v->>'salesMax6m')::numeric
-      or (v->>'salesAverage6m')::numeric<(v->>'salesMin6m')::numeric
-      or (v->>'salesAverage6m')::numeric>(v->>'salesMax6m')::numeric
+      or (v->>'salesAverage6m')::numeric<(v->>'salesMin6m')::numeric-0.005
+      or (v->>'salesAverage6m')::numeric>(v->>'salesMax6m')::numeric+0.005
       or (v->>'salesMin2y')::numeric>(v->>'salesMax2y')::numeric
-      or (v->>'salesAverage2y')::numeric<(v->>'salesMin2y')::numeric
-      or (v->>'salesAverage2y')::numeric>(v->>'salesMax2y')::numeric
+      or (v->>'salesAverage2y')::numeric<(v->>'salesMin2y')::numeric-0.005
+      or (v->>'salesAverage2y')::numeric>(v->>'salesMax2y')::numeric+0.005
       or (v->>'askingMin')::numeric>(v->>'askingMax')::numeric
-      or (v->>'askingAverage')::numeric<(v->>'askingMin')::numeric
-      or (v->>'askingAverage')::numeric>(v->>'askingMax')::numeric then return false; end if;
+      or (v->>'askingAverage')::numeric<(v->>'askingMin')::numeric-0.005
+      or (v->>'askingAverage')::numeric>(v->>'askingMax')::numeric+0.005 then return false; end if;
   end loop;
   return true;
 exception when others then return false;

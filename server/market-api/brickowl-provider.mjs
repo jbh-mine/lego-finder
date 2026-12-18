@@ -4,6 +4,10 @@ export const BRICKOWL_BASE = 'https://api.brickowl.com/v1';
 export const BRICKOWL_USER_AGENT = 'LEGOFinder/1.0 (+https://jbh-mine.github.io/lego-finder/)';
 export const BRICKOWL_PRICE_BASIS = 'rolling-6m-average';
 const MAX_PRICE_GBP = 1_000_000_000;
+// The API rounds some averages to two decimals while extrema retain three.
+// Preserve source numbers; allow half a penny plus numeric epsilon for the
+// average only. The ordering of minimum and maximum remains strict.
+const AVERAGE_ROUNDING_TOLERANCE_GBP = 0.005 + 1e-9;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const invalid = () => new ApiError('UPSTREAM_INVALID', 'Brick Owl returned an invalid response.');
 
@@ -42,8 +46,8 @@ function statistics(payload, prefix, condition) {
     max: price(payload[prefix + '_max_' + condition]),
   };
   if ((result.min !== null && result.max !== null && result.min > result.max) ||
-      (result.average !== null && result.min !== null && result.average < result.min) ||
-      (result.average !== null && result.max !== null && result.average > result.max)) throw invalid();
+      (result.average !== null && result.min !== null && result.min - result.average > AVERAGE_ROUNDING_TOLERANCE_GBP) ||
+      (result.average !== null && result.max !== null && result.average - result.max > AVERAGE_ROUNDING_TOLERANCE_GBP)) throw invalid();
   return result;
 }
 
@@ -103,9 +107,9 @@ export function normalizePriceHistory(payload, { boid = null, condition = 'N' } 
 }
 
 /**
- * No authenticated response fixture has yet been captured. The object/boids
- * form is described by the third-party public OpenAPI reference below; a flat
- * array is also handled explicitly. Any other shape fails closed for review.
+ * Authenticated checks on 2026-12-18 confirmed the object/boids shape:
+ * 10294-1 had no rebrickable_id match but one exact set_number match.
+ * A flat array is also handled explicitly; other shapes fail closed.
  * https://github.com/brick-directory/afol-skills/blob/main/skills/brickowl/references/openapi/brickowl.yaml
  */
 export function normalizeSetMapping(payload, setNum) {
@@ -201,7 +205,14 @@ export class BrickOwlProvider {
     }
     // Never strip the variant or fall back to a fuzzy/name lookup.
     const payload = await this.#get('/catalog/id_lookup', { type: 'Set', id_type: 'rebrickable_id', id: setNum }, options);
-    return normalizeSetMapping(payload, setNum);
+    try { return normalizeSetMapping(payload, setNum); }
+    catch (error) {
+      // Only a valid empty mapping may try the other exact identifier.
+      // HTTP errors, malformed responses and ambiguity must fail closed.
+      if (error.code !== 'NOT_FOUND') throw error;
+    }
+    const exactSet = await this.#get('/catalog/id_lookup', { type: 'Set', id_type: 'set_number', id: setNum }, options);
+    return normalizeSetMapping(exactSet, setNum);
   }
 
   async getPriceHistory(boid, options = {}) {

@@ -203,7 +203,7 @@ npm run deploy
 
 ## 가격 데이터 업데이트
 
-현재 선택한 운영 구성은 [쿠지 Supabase + PC 수집기](docs/MARKET_SUPABASE.md)입니다. 저장·조회·대기열은 기존 Supabase를 공유하고 실제 BrickLink 요청은 등록 IP의 PC에서 실행합니다. API 키 연결 전에는 실제 가격 수집이 시작되지 않습니다.
+현재 가격 자동 수집은 [Brick Owl + 쿠지 Supabase + PC 수집기](docs/MARKET_BRICKOWL.md)로 동작합니다. 2026-12-18 실제 Titanic·Millennium Falcon의 새 상품/중고 가격 응답과 일별 관측 저장을 검증했습니다. 검색해 조회한 제품을 대기열에 넣고 24시간 간격으로 갱신합니다. PC가 켜져 있고 로그인·네트워크 연결이 유지돼야 새 관측이 쌓입니다. 기존 [BrickLink 경로](docs/MARKET_SUPABASE.md)는 인증 미설정 상태입니다.
 
 카드 등록 없는 무료 서버 구성: [alwaysdata 배포 안내](docs/MARKET_FREE_HOSTING.md). 실제 계정·API 키 연결 전에는 수집이 시작되지 않습니다.
 

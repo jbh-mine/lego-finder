@@ -28,6 +28,7 @@ before(async () => {
   await db.exec(await readFile(new URL('./bootstrap.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../brickowl.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../brickowl-price-rounding.sql', import.meta.url), 'utf8'));
 });
 after(async () => { if (db) await db.close(); });
 beforeEach(async () => { await db.exec('begin'); await db.query('update lego_market.settings set collector_token_hash=$1', [HASH]); });
@@ -97,6 +98,38 @@ test('valid publication stores one UTC guide observation for each condition and 
   assert.equal((await watch()).body.history.length, 1);
   assert.equal((await watch()).body.history[0].value, 105);
 });
+test('rounded supplier averages preserve their original extrema and daily guide values', async () => {
+  const body = published(await claim());
+  body.summary.new = { ...metrics(), salesAverage6m: 659.76, salesMin6m: 659.762, salesMax6m: 659.762 };
+  body.summary.used = { ...empty(), salesAverage2y: 458.14, salesMin2y: 458.136, salesMax2y: 458.136 };
+  assert.equal((await dispatch('publish', body)).httpStatus, 200);
+  const fresh = (await watch()).body;
+  assert.equal(fresh.current.salesAverage6m, 659.76);
+  assert.equal(fresh.current.salesMin6m, 659.762);
+  assert.equal(fresh.current.salesMax6m, 659.762);
+  assert.equal(fresh.history[0].value, 659.76);
+  const used = (await watch('10294-1', 'used')).body;
+  assert.equal(used.status, 'no-sales');
+  assert.equal(used.current.salesAverage2y, 458.14);
+  assert.equal(used.current.salesMax2y, 458.136);
+  assert.deepEqual(used.history, []);
+});
+
+test('average bounds permit at most half a penny while extrema must stay ordered', async () => {
+  for (const [average, minimum, maximum] of [
+    ['salesAverage6m', 'salesMin6m', 'salesMax6m'],
+    ['salesAverage2y', 'salesMin2y', 'salesMax2y'],
+    ['askingAverage', 'askingMin', 'askingMax'],
+  ]) {
+    for (const [low, high, expected] of [[100.005, 120, true], [80, 99.995, true],
+      [100.005001, 120, false], [80, 99.994999, false], [100.001, 100, false]]) {
+      const summary = { new: { ...metrics(), [average]: 100, [minimum]: low, [maximum]: high }, used: empty() };
+      const result = await db.query('select lego_market.owl_valid_summary($1::jsonb) as valid', [JSON.stringify(summary)]);
+      assert.equal(result.rows[0].valid, expected, average + ' range ' + low + '..' + high);
+    }
+  }
+});
+
 test('missing sales stay absent; current asking prices do not become sales observations', async () => {
   const body = published(await claim());
   body.summary.new = { ...empty(), askingMin: 90, askingLots: 2 };

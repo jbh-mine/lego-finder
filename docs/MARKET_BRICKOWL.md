@@ -1,18 +1,22 @@
 # Brick Owl 일별 가격 관측과 추세 추정
 
-## 배포 전 확인 상태
+## 운영 검증 상태
 
-2026-12-18 구현·로컬 검증(307개 테스트와 빌드)을 완료했다. 기존 Kuji Supabase에 레고 전용 새 테이블과 Edge API v2를 배포하고 기존/신규 공개 경로의 실제 HTTP 응답을 확인했다. 새 테이블 RLS·service_role 전용 접근과 기존 쿠지 구조·권한 비교값 일치를 검증했으며 새 보안·성능·상태 문제는 발견되지 않았다. Brick Owl 실제 API 키는 아직 없고, 인증·정확한 제품 매핑·실제 가격 응답·일별 관측 저장은 미검증이다. 예약 수집 활성화는 인증·권한 확인 전 조건에 따라 보류했다. 공개 화면의 대기 상태를 실제 가격 수집 성공으로 간주하지 않는다.
+2026-12-18 무료 일반 계정에서 주문·재고·위시리스트 권한을 제외한 API 키를 발급하고, 보호된 PC 파일에만 저장했다. 공식 API로 정확한 제품 매핑과 GBP 가격 응답을 확인한 뒤 기존 `LEGOFinder-SupabaseCollector`를 활성화했다. 실제 예약 작업이 수집한 Titanic `10294-1` 새 상품 £659.76, Millennium Falcon `75192-1` 새 상품 £593.29·중고 £583.62의 6개월 평균을 Supabase에 2026-12-18 UTC 일별 관측 3건으로 저장했고 공개 API의 값·출처·수집 시각과 대조했다. Titanic 중고는 6개월 판매 집계가 없어 관측을 만들지 않았다. 카드 등록·구매·유료 서버는 사용하지 않았다.
+
+PC 작업은 매분 대기열을 확인하고 제품별 정상 가격 갱신은 24시간 간격이다. PC가 켜져 있고 해당 Windows 사용자가 로그인해 네트워크에 연결돼 있어야 새 자료가 쌓인다. PC가 꺼져도 Supabase에 저장된 관측은 유지된다. 첫날 자료로 미래 추세를 계산하지 않으며 최소 180일·6개 월 구간을 충족할 때만 추정이 열린다.
+
+실제 응답에서 확인한 제품 매핑 누락과 평균/최저·최고 소수 자릿수 차이를 수정했다. Rebrickable ID의 유효한 빈 결과에만 변종 번호를 그대로 유지한 `set_number` 재조회를 허용한다. 평균과 극값의 차이는 반올림 오차 £0.005까지만 허용하며 최저가 > 최고가나 그보다 큰 불일치는 계속 거부한다. 원본 가격은 바꾸지 않는다. 기존 배포는 `brickowl-price-rounding.sql` 후속 마이그레이션과 Edge v3 이상을 적용한다. LEGO 테이블의 RLS·service_role 전용 접근은 유지했다.
 
 ## 제공 범위
 
-[공식 API](https://www.brickowl.com/api_docs)의 `catalog/id_lookup`과 `catalog/price_history`를 사용한다. 정확한 Rebrickable 제품 변종을 매핑하고, 결과가 여러 개면 임의 선택하지 않는다. 공급자는 GBP로 새 상품/중고의 최근 6개월·2년 판매가격 집계와 현재 판매 호가를 제공하며 하루 한 번 갱신한다. 개별 거래의 날짜·주문번호·판매 건수는 제공되지 않는다. 날짜별 거래 원장으로 표시하거나 집계값을 과거 날짜별 거래로 펼치지 않는다.
+[공식 API](https://www.brickowl.com/api_docs)의 `catalog/id_lookup`과 `catalog/price_history`를 사용한다. 정확한 Rebrickable 제품 변종을 우선 매핑하고, 유효한 빈 결과일 때만 동일한 전체 세트 번호로 재조회한다. 결과가 여러 개면 임의 선택하지 않는다. 공급자는 GBP로 새 상품/중고의 최근 6개월·2년 판매가격 집계와 현재 판매 호가를 제공하며 하루 한 번 갱신한다. 개별 거래의 날짜·주문번호·판매 건수는 제공되지 않는다. 날짜별 거래 원장으로 표시하거나 집계값을 과거 날짜별 거래로 펼치지 않는다.
 
 가격 표시는 [약관](https://www.brickowl.com/terms)의 출처 링크·고유 User-Agent·호출 한도를 따른다. 웹페이지 자동 스크래핑, 이미지 수집, 상품 주문·재고·계정 쓰기는 수행하지 않는다. LEGO Finder는 거래를 중개하지 않는다. API 사용 가능 여부와 무료 키 권한은 해당 계정의 공식 발급 화면과 실제 인증 응답으로 확인해야 한다. 카드 등록·구매·유료 플랜 전환은 필요 조건으로 받아들이지 않는다.
 
 ## 비공개 설정과 운영
 
-기존 `server/market-api/.env`에서 `LEGO_SUPABASE_API_URL`과 `LEGO_COLLECTOR_TOKEN`을 재사용한다. 새 키는 같은 비공개 파일의 `BRICKOWL_API_KEY` 또는 Git에서 제외된 파일 `server/market-api/secrets/brickowl_api_key`에 보관하고 `BRICKOWL_API_KEY_FILE`로 경로를 설정한다. 키를 채팅·로그·저장소·REACT_APP 변수·명령행 인수에 넣지 않는다. 키는 `api.brickowl.com`의 Authorization 헤더에만 전달한다.
+기존 `server/market-api/.env`에서 `LEGO_SUPABASE_API_URL`과 `LEGO_COLLECTOR_TOKEN`을 재사용한다. 새 키는 같은 비공개 파일의 `BRICKOWL_API_KEY` 또는 Git에서 제외된 파일 `server/market-api/secrets/brickowl_api_key`에 보관하고 `BRICKOWL_API_KEY_FILE`로 경로를 설정한다. 파일 방식을 쓰면 비어 있는 값도 포함해 `BRICKOWL_API_KEY` 직접 설정을 삭제하거나 주석 처리해야 한다. 직접 값이 파일 설정보다 우선한다. 키를 채팅·로그·저장소·REACT_APP 변수·명령행 인수에 넣지 않는다. 키는 `api.brickowl.com`의 Authorization 헤더에만 전달한다.
 
 SQL·Edge 배포와 실제 인증 검증이 끝난 뒤 비공개 `.env`의 `BRICKOWL_COLLECTION_ENABLED=1`을 설정하면 기존 `LEGOFinder-SupabaseCollector`가 두 공급원을 독립적으로 실행한다. 기본값은 비활성화이며 준비되지 않은 API를 호출하지 않는다.
 

@@ -5,6 +5,8 @@ const SET = /^\d{1,12}-\d{1,6}$/;
 const BOID = /^\d{1,12}$/;
 const METRICS = ['salesAverage6m', 'salesMin6m', 'salesMax6m', 'salesAverage2y', 'salesMin2y', 'salesMax2y',
   'askingAverage', 'askingMin', 'askingMax', 'askingLots', 'askingUnits'];
+// Brick Owl rounds averages to two decimals while extrema retain three.
+const PRICE_ROUNDING_TOLERANCE = 0.005 + 1e-9;
 const FAILURES = new Set(['NOT_FOUND', 'PROVIDER_AUTH', 'UPSTREAM_UNAVAILABLE', 'UPSTREAM_RATE_LIMITED',
   'UPSTREAM_INVALID', 'UPSTREAM_SCOPE_MISMATCH', 'UPSTREAM_FAILED', 'QUOTA_EXCEEDED', 'PAYLOAD_TOO_LARGE', 'AMBIGUOUS_SET']);
 class HttpError extends Error {
@@ -21,7 +23,8 @@ function validMetrics(value) {
   if (!fields(value, METRICS) || METRICS.some(key => value[key] !== null && !(key === 'askingLots' || key === 'askingUnits' ? count(value[key]) : positive(value[key])))) return false;
   for (const [average, minimum, maximum] of [['salesAverage6m', 'salesMin6m', 'salesMax6m'], ['salesAverage2y', 'salesMin2y', 'salesMax2y'], ['askingAverage', 'askingMin', 'askingMax']]) {
     if (value[minimum] !== null && value[maximum] !== null && value[minimum] > value[maximum]) return false;
-    if (value[average] !== null && (value[minimum] !== null && value[average] < value[minimum] || value[maximum] !== null && value[average] > value[maximum])) return false;
+    if (value[average] !== null && (value[minimum] !== null && value[average] < value[minimum] - PRICE_ROUNDING_TOLERANCE ||
+        value[maximum] !== null && value[average] > value[maximum] + PRICE_ROUNDING_TOLERANCE)) return false;
   }
   return true;
 }

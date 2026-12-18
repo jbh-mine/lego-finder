@@ -51,7 +51,10 @@ const copy = {
 const nullablePrice = value => value === null || positiveOwlPrice(value);
 const nullableCount = value => value === null || (Number.isSafeInteger(value) && value >= 0 && value <= 2147483647);
 const nullableTimestamp = value => value === null || owlTimestamp(value);
-const ordered = (value, min, max) => (min === null || max === null || min <= max) && (value === null || ((min === null || value >= min) && (max === null || value <= max)));
+// Brick Owl rounds averages to two decimals while extrema retain three.
+const PRICE_ROUNDING_TOLERANCE = 0.005 + 1e-9;
+const ordered = (value, min, max) => (min === null || max === null || min <= max) &&
+  (value === null || ((min === null || value >= min - PRICE_ROUNDING_TOLERANCE) && (max === null || value <= max + PRICE_ROUNDING_TOLERANCE)));
 export function validateBrickOwlResponse(data, expected, now = Date.now()) {
   const query = data && data.query;
   if (!data || data.schemaVersion !== 1 || data.provider !== 'brickowl' || !query || query.setNum !== expected.setNum ||

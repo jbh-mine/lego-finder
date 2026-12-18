@@ -114,3 +114,27 @@ test('RPC transport invokes only service-only Brick Owl dispatch and bounds upst
   await assert.rejects(() => bad('health', {}), /transport failed/);
   assert.throws(() => createOwlRpc({ url: 'https://evil.invalid', serviceKey: 'synthetic-service-key' }));
 });
+
+test('publish preserves real provider values whose rounded average is just outside three-decimal extrema', async () => {
+  const app = setup(), body = publish();
+  Object.assign(body.summary.new, { salesAverage6m: 659.76, salesMin6m: 659.762, salesMax6m: 659.762 });
+  Object.assign(body.summary.used, { salesAverage2y: 458.14, salesMin2y: 458.136, salesMax2y: 458.136 });
+  assert.equal((await app.request('/v1/brickowl/collector/publish', post(body))).response.status, 200);
+  assert.deepEqual(app.calls[0].slice(0, 2), ['publish', body]);
+});
+
+test('half-cent average rounding does not permit material mismatches or inverted extrema', async () => {
+  const app = setup();
+  for (const [average, minimum, maximum] of [['salesAverage6m', 'salesMin6m', 'salesMax6m'],
+    ['salesAverage2y', 'salesMin2y', 'salesMax2y'], ['askingAverage', 'askingMin', 'askingMax']]) {
+    for (const [value, min, max] of [[659.76, 659.766, 660], [458.14, 458, 458.134], [100, 100.001, 100]]) {
+      const body = publish(); Object.assign(body.summary.new, { [average]: value, [minimum]: min, [maximum]: max });
+      assert.equal((await app.request('/v1/brickowl/collector/publish', post(body))).response.status, 400);
+    }
+  }
+  assert.equal(app.calls.length, 0);
+  for (const [value, min, max] of [[659.76, 659.765, 660], [458.14, 458, 458.135]]) {
+    const body = publish(); Object.assign(body.summary.new, { salesAverage6m: value, salesMin6m: min, salesMax6m: max });
+    assert.equal((await app.request('/v1/brickowl/collector/publish', post(body))).response.status, 200);
+  }
+});

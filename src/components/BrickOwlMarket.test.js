@@ -134,3 +134,33 @@ test('validator rejects impossible ranges and history from a different source', 
   expect(() => validateBrickOwlResponse(fixture({ current: { ...fixture().current, salesMin6m: 150 } }), expected, NOW)).toThrow('INVALID_RESPONSE');
   expect(() => validateBrickOwlResponse(fixture({ history: [{ ...point('2026-07-02'), source: 'KREAM' }] }), expected, NOW)).toThrow('INVALID_RESPONSE');
 });
+
+
+test('provider rounding differences remain valid and display the supplied sales averages unchanged', async () => {
+  const current = { ...fixture().current, salesAverage6m: 659.76, salesMin6m: 659.762, salesMax6m: 659.762,
+    salesAverage2y: 458.14, salesMin2y: 458.136, salesMax2y: 458.136,
+    askingAverage: 731.24, askingMin: 465, askingMax: 1176.165 };
+  const data = fixture({ current, history: [point('2026-07-02', 659.76)] });
+  expect(validateBrickOwlResponse(data, { setNum: '10294-1', condition: 'new' }, NOW).current).toEqual(current);
+  global.fetch.mockResolvedValue(response(data));
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(screen.getByRole('group', { name: '6개월 판매가격 평균' })).toHaveTextContent('£659.76');
+  expect(screen.getByRole('group', { name: '2년 판매가격 평균' })).toHaveTextContent('£458.14');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test.each([
+  ['salesAverage6m', 'salesMin6m', 'salesMax6m'],
+  ['salesAverage2y', 'salesMin2y', 'salesMax2y'],
+  ['askingAverage', 'askingMin', 'askingMax'],
+])('rounding allowance for %s keeps material range errors and inverted extrema invalid', (average, minimum, maximum) => {
+  const expected = { setNum: '10294-1', condition: 'new' };
+  for (const [value, min, max] of [[659.76, 659.766, 660], [458.14, 458, 458.134], [100, 100.001, 100]]) {
+    const current = { ...fixture().current, [average]: value, [minimum]: min, [maximum]: max };
+    expect(() => validateBrickOwlResponse(fixture({ current }), expected, NOW)).toThrow('INVALID_RESPONSE');
+  }
+  for (const [value, min, max] of [[659.76, 659.765, 660], [458.14, 458, 458.135]]) {
+    const current = { ...fixture().current, [average]: value, [minimum]: min, [maximum]: max };
+    expect(() => validateBrickOwlResponse(fixture({ current }), expected, NOW)).not.toThrow();
+  }
+});

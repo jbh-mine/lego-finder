@@ -182,3 +182,78 @@ test('external abort listeners are removed after a completed request; twelve-dig
   await assert.rejects(provider.getPriceHistory('1234567890123'), hasCode('INVALID_SET'));
   await assert.rejects(provider.getPriceHistory('000'), hasCode('INVALID_SET'));
 });
+
+
+test('authenticated response rounding preserves source extrema and does not manufacture trades', () => {
+  const payload = {
+    boid: '925240', currency: 'GBP',
+    '6months_average_new': '659.76', '6months_min_new': '659.762', '6months_max_new': '659.762',
+    '2year_average_used': '458.14', '2year_min_used': '458.136', '2year_max_used': '458.136',
+  };
+  const result = normalizePriceHistory(payload, { boid: '925240', condition: 'N' });
+  assert.equal(result.current.value, 659.76);
+  assert.deepEqual(result.aggregates.new.sixMonths, { average: 659.76, min: 659.762, max: 659.762 });
+  assert.deepEqual(result.aggregates.used.twoYears, { average: 458.14, min: 458.136, max: 458.136 });
+  assert.equal(result.current.sampleCount, null);
+  assert.deepEqual(result.trades, []);
+});
+
+test('average rounding tolerates at most half a penny and minimum remains below maximum', () => {
+  assert.equal(normalizePriceHistory({ ...fixture(), '6months_min_new': '80.255' }).current.min, 80.255);
+  assert.equal(normalizePriceHistory({ ...fixture(), '6months_max_new': '80.245' }).current.max, 80.245);
+  for (const changed of [
+    { '6months_min_new': '80.25501' },
+    { '6months_max_new': '80.24499' },
+    { '6months_min_new': '80.25', '6months_max_new': '80.249' },
+  ]) assert.throws(() => normalizePriceHistory({ ...fixture(), ...changed }), hasCode('UPSTREAM_INVALID'));
+});
+
+test('empty Rebrickable mapping tries the exact set number without stripping its variant', async () => {
+  const calls = [];
+  const provider = make(async (url, init) => {
+    calls.push({ url: new URL(url), init });
+    return json(calls.length === 1 ? { boids: [] } : { boids: ['925240'] });
+  });
+  const result = await provider.resolveSet('10294-1');
+  assert.deepEqual(result, { setNum: '10294-1', boid: '925240', sourceUrl: 'https://www.brickowl.com/boid/925240' });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map(call => call.url.searchParams.get('id_type')), ['rebrickable_id', 'set_number']);
+  for (const call of calls) {
+    assert.equal(call.url.origin + call.url.pathname, BRICKOWL_BASE + '/catalog/id_lookup');
+    assert.equal(call.url.searchParams.get('id'), '10294-1');
+    assert.equal(call.url.searchParams.get('type'), 'Set');
+    assert.equal(call.url.searchParams.has('key'), false);
+    assert.equal(call.url.href.includes(key), false);
+    assert.equal(call.init.headers.Authorization, 'Bearer ' + key);
+  }
+});
+
+test('the exact fallback remains bounded and rejects absent or ambiguous results', async () => {
+  for (const [payload, code] of [[{ boids: [] }, 'NOT_FOUND'], [{ boids: ['123456', '234567'] }, 'AMBIGUOUS_SET']]) {
+    let calls = 0;
+    const provider = make(async url => {
+      const target = new URL(url);
+      assert.equal(target.searchParams.get('id'), '75192-2');
+      calls++;
+      return json(calls === 1 ? { boids: [] } : payload);
+    });
+    await assert.rejects(provider.resolveSet('75192-2'), hasCode(code));
+    assert.equal(calls, 2);
+  }
+});
+
+test('malformed, ambiguous, authentication and HTTP failures never trigger set-number fallback', async () => {
+  const cases = [
+    [() => json({ boid: '123456' }), 'UPSTREAM_INVALID'],
+    [() => json({ boids: ['123456', '234567'] }), 'AMBIGUOUS_SET'],
+    [() => json({ error: 'Invalid API key ' + key }), 'PROVIDER_AUTH'],
+    [() => new Response('', { status: 401 }), 'PROVIDER_AUTH'],
+    [() => new Response('', { status: 404 }), 'NOT_FOUND'],
+  ];
+  for (const [response, code] of cases) {
+    let calls = 0;
+    const provider = make(async () => { calls++; return response(); });
+    await assert.rejects(provider.resolveSet('10294-1'), hasCode(code));
+    assert.equal(calls, 1);
+  }
+});
