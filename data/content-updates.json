@@ -21,7 +21,7 @@
       "itemCount": 28948
     },
     "funding": {
-      "state": "needs-action",
+      "state": "failed",
       "lastAttemptAt": "2026-12-18T08:47:47.364Z",
       "lastSuccessAt": "2026-12-18T07:09:00.091Z",
       "lastScheduledSuccessAt": null,
@@ -31,7 +31,7 @@
       "lastErrorAt": "2026-12-18T08:47:47.703Z",
       "lastErrorCode": "SOURCE_INVALID",
       "consecutiveFailures": 1,
-      "nextRetryAt": "2026-12-18T14:47:47.703Z",
+      "nextRetryAt": "2026-12-18T08:57:47.703Z",
       "dataUpdatedAt": "2026-12-18T07:08:59.293Z",
       "itemCount": 60
     }
