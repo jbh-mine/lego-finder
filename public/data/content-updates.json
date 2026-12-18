@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-18T08:47:47.703Z",
+  "checkedAt": "2026-12-18T09:02:19.105Z",
   "refreshHours": 24,
   "checkHours": 6,
   "workflowUrl": "https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml",
@@ -21,18 +21,18 @@
       "itemCount": 28948
     },
     "funding": {
-      "state": "failed",
-      "lastAttemptAt": "2026-12-18T08:47:47.364Z",
-      "lastSuccessAt": "2026-12-18T07:09:00.091Z",
+      "state": "succeeded",
+      "lastAttemptAt": "2026-12-18T09:02:18.267Z",
+      "lastSuccessAt": "2026-12-18T09:02:19.105Z",
       "lastScheduledSuccessAt": null,
       "lastScheduledRunId": null,
-      "lastRecoverySuccessAt": null,
-      "lastRecoveryRunId": null,
+      "lastRecoverySuccessAt": "2026-12-18T09:02:19.105Z",
+      "lastRecoveryRunId": "50262202793",
       "lastErrorAt": "2026-12-18T08:47:47.703Z",
       "lastErrorCode": "SOURCE_INVALID",
-      "consecutiveFailures": 1,
-      "nextRetryAt": "2026-12-18T08:57:47.703Z",
-      "dataUpdatedAt": "2026-12-18T07:08:59.293Z",
+      "consecutiveFailures": 0,
+      "nextRetryAt": null,
+      "dataUpdatedAt": "2026-12-18T09:02:18.299Z",
       "itemCount": 60
     }
   }
