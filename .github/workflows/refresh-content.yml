@@ -10,6 +10,11 @@ on:
         description: 'Allow early refresh of healthy sources'
         type: boolean
         default: false
+      recovery_slot:
+        description: 'Reserved for Supabase recovery (UTC slot date). Leave blank for manual runs.'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -37,12 +42,15 @@ jobs:
         continue-on-error: true
         env:
           FORCE: ${{ inputs.force }}
+          RECOVERY_SLOT: ${{ inputs.recovery_slot }}
         run: |
           args=()
           if [[ "$FORCE" == "true" ]]; then args+=(--force); fi
           node scripts/refresh-content.cjs "${args[@]}"
       - name: Check for an unpublished snapshot
         id: publish
+        # An invalid dispatch has no validated report to publish.
+        if: steps.refresh.outputs.changed != ''
         env:
           CHANGED: ${{ steps.refresh.outputs.changed }}
         run: |

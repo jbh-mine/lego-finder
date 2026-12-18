@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { refreshContent, errorCode, scheduledRunId } = require('../refresh-content.cjs');
+const { refreshContent, errorCode, scheduledRunId, recoveryRunId } = require('../refresh-content.cjs');
 const NOW = Date.parse('2026-12-18T07:00:00Z');
 const snapshot = { dataUpdatedAt: '2026-12-17T07:00:00.000Z', itemCount: 25 };
 async function fixture(t, old) {
@@ -133,4 +133,80 @@ test('daily slot and six-hour recovery checks match the only workflow publishing
   assert.match(refresh, /cron: '32 1,7,13,19 \* \* \*'/);
   const weekly = await fs.readFile(path.join(workflows, 'auto-update-images.yml'), 'utf8');
   assert.doesNotMatch(weekly, /fetch-catalog|git add .*public\/data\/catalog/);
+});
+
+const recoveryTime = boundary + HOUR / 2;
+const dispatch = { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '777', RECOVERY_SLOT: '2026-12-18' };
+test('only first-attempt recovery dispatches for the current UTC slot after the grace period qualify', () => {
+  assert.equal(recoveryRunId(dispatch, false, recoveryTime), '777');
+  assert.equal(recoveryRunId(dispatch, false, boundary + 24 * HOUR - 1), '777');
+  assert.equal(recoveryRunId({ ...dispatch, RECOVERY_SLOT: '' }, false, recoveryTime), null);
+  assert.equal(recoveryRunId({}, false, recoveryTime), null);
+  assert.throws(() => recoveryRunId(dispatch, true, recoveryTime));
+  assert.throws(() => recoveryRunId(dispatch, false, recoveryTime - 1));
+  assert.throws(() => recoveryRunId(dispatch, false, boundary + 24 * HOUR));
+  for (const bad of [{ GITHUB_EVENT_NAME: 'schedule' }, { GITHUB_RUN_ID: '777/evil' }, { GITHUB_RUN_ATTEMPT: '2' },
+    { RECOVERY_SLOT: '2026-12-19' }, { RECOVERY_SLOT: '2026-12-18\n' }, { RECOVERY_SLOT: '--force' }]) {
+    assert.throws(() => recoveryRunId({ ...dispatch, ...bad }, false, recoveryTime));
+  }
+});
+test('recovery after a manual collection is independent of native schedule and avoids duplicate work on late arrival', async t => {
+  const options = await fixture(t, pair({ ...scheduledRow(boundary - 23 * HOUR), lastSuccessAt: at(boundary + 10000) }));
+  const logs = [], calls = [];
+  const result = await refreshContent({ ...options, now: () => recoveryTime, recoveryId: '777',
+    run: async name => calls.push(name), log: row => logs.push(row) });
+  assert.deepEqual(calls, ['catalog', 'funding']);
+  assert.equal(logs.length, 2);
+  assert.ok(logs.every(row => row.event === 'content-source-success' && row.recoveryRunId === '777' && row.scheduledRunId === null));
+  for (const row of Object.values(result.report.sources)) {
+    assert.equal(row.lastRecoverySuccessAt, at(recoveryTime));
+    assert.equal(row.lastRecoveryRunId, '777');
+    assert.equal(row.lastScheduledSuccessAt, at(boundary - 23 * HOUR));
+    assert.equal(row.lastScheduledRunId, '123');
+  }
+  for (const ids of [{ runId: '888' }, { recoveryId: '889' }]) {
+    const skipped = await refreshContent({ ...options, ...ids, now: () => boundary + 4 * HOUR,
+      run: () => assert.fail('already collected'), write: () => assert.fail('no rewrite') });
+    assert.equal(skipped.changed, false);
+  }
+  const manual = await refreshContent({ ...options, force: true, now: () => boundary + 5 * HOUR, run: async () => {} });
+  assert.equal(manual.report.sources.catalog.lastRecoveryRunId, '777');
+  assert.equal(manual.report.sources.catalog.lastScheduledRunId, '123');
+  const tomorrow = await refreshContent({ ...options, runId: '999', now: () => boundary + 24 * HOUR, run: async () => {} });
+  assert.equal(tomorrow.report.sources.funding.lastScheduledRunId, '999');
+  assert.equal(tomorrow.report.sources.funding.lastRecoveryRunId, '777');
+});
+test('recovery skips the healthy scheduled source and never records a failed attempt as a success', async t => {
+  const old = pair(scheduledRow(boundary));
+  old.sources.funding = { state: 'failed', lastSuccessAt: at(boundary - HOUR), lastRecoverySuccessAt: at(boundary - HOUR), lastRecoveryRunId: '99' };
+  const options = await fixture(t, old);
+  const calls = [];
+  const failed = await refreshContent({ ...options, now: () => recoveryTime, recoveryId: '777',
+    run: async name => { calls.push(name); throw new Error('unavailable'); } });
+  assert.deepEqual(calls, ['funding']);
+  assert.equal(failed.failed, true);
+  assert.equal(failed.report.sources.catalog.lastRecoveryRunId, null);
+  assert.equal(failed.report.sources.funding.lastRecoveryRunId, '99');
+  const recovered = await refreshContent({ ...options, now: () => recoveryTime + 6 * HOUR, recoveryId: '778',
+    run: async name => calls.push(name) });
+  assert.deepEqual(calls, ['funding', 'funding']);
+  assert.equal(recovered.report.sources.funding.lastRecoveryRunId, '778');
+  assert.equal(recovered.report.sources.funding.lastScheduledRunId, null);
+});
+test('recovery respects provider deadlines and manual holds and rejects conflicting triggers', async t => {
+  const options = await fixture(t, { sources: {
+    catalog: { state: 'failed', nextRetryAt: at(recoveryTime + HOUR) },
+    funding: { state: 'needs-action', nextRetryAt: null },
+  } });
+  const guarded = { ...options, now: () => recoveryTime, recoveryId: '777', run: () => assert.fail('protected') };
+  assert.equal((await refreshContent(guarded)).changed, false);
+  await assert.rejects(refreshContent({ ...guarded, force: true }), /Invalid recovery/);
+  await assert.rejects(refreshContent({ ...guarded, runId: '778' }), /Invalid recovery/);
+});
+test('recovery input is bound through the environment and skipped refreshes still verify the public site', async () => {
+  const workflow = await fs.readFile(path.resolve(__dirname, '../../.github/workflows/refresh-content.yml'), 'utf8');
+  const references = workflow.split(/\r?\n/).filter(line => line.includes('inputs.recovery_slot'));
+  assert.deepEqual(references.map(line => line.trim()), ['RECOVERY_SLOT: $' + '{{ inputs.recovery_slot }}']);
+  assert.match(workflow, /if: steps\.refresh\.outputs\.changed != ''/);
+  assert.match(workflow, /if \[\[ "\$CHANGED" != true \]\] && node scripts\/verify-content-publication\.cjs/);
 });

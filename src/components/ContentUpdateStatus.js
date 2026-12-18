@@ -14,9 +14,19 @@ export function validContentUpdates(data, now = Date.now()) {
         (row.itemCount === null || (Number.isSafeInteger(row.itemCount) && row.itemCount >= 0));
     });
 }
+const OVERDUE_MS = 36 * 3600000;
+function validSuccess(value, row, checkedAt) {
+  return timestamp(value) && Date.parse(value) <= Date.parse(row.lastSuccessAt) &&
+    Date.parse(value) <= Date.parse(checkedAt) && new Date(value).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+const validRunId = id => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id);
+function RunLink({ id, label }) {
+  if (!validRunId(id)) return null;
+  return <> · <a href={ACTIONS + '/runs/' + id} target="_blank" rel="noopener noreferrer">{label}</a></>;
+}
 const copy = {
-  ko: { title: '목록 자동 업데이트', catalog: '신제품·카탈로그', funding: '펀딩 발표·사진', policy: '매일 자료를 갱신하고 6시간마다 갱신 필요 여부와 실패를 다시 확인합니다. 원본 확인에 실패하면 마지막 정상 자료를 유지합니다.', lastSuccess: '마지막 성공', scheduled: '마지막 예약 수집 성공', details: '실행 상세', waiting: '예약 수집 성공 기록 없음', overdue: '예약 수집 지연', dataUpdated: '자료 버전', lastError: '최근 오류', resolved: '최근 오류 (해결됨)', nextRetry: '재시도 가능 시각', none: '기록 없음', items: '개', refresh: '상태 다시 확인', actions: '예약 실행 기록', unavailable: '업데이트 상태를 확인할 수 없습니다. 기존 자료를 표시하며 자동으로 다시 확인합니다.', stale: '갱신 지연', states: { idle: '첫 갱신 대기', succeeded: '정상', failed: '갱신 실패 · 자동 재시도 대기', 'needs-action': '원본 확인 필요' } },
-  en: { title: 'Automatic list updates', catalog: 'New products and catalog', funding: 'Funding announcements and photos', policy: 'Data is refreshed daily. Checks every six hours retry failures while retaining the last valid snapshot.', lastSuccess: 'Last success', scheduled: 'Last scheduled collection', details: 'Run details', waiting: 'No successful scheduled collection recorded', overdue: 'Scheduled collection overdue', dataUpdated: 'Data version', lastError: 'Last error', resolved: 'Last error (resolved)', nextRetry: 'Eligible to retry after', none: 'No record', items: 'items', refresh: 'Check status', actions: 'Scheduled run history', unavailable: 'Update status is unavailable. Showing saved data and checking again automatically.', stale: 'Update overdue', states: { idle: 'Awaiting first refresh', succeeded: 'Healthy', failed: 'Update failed; awaiting automatic retry', 'needs-action': 'Source needs attention' } },
+  ko: { title: '목록 자동 업데이트', catalog: '신제품·카탈로그', funding: '펀딩 발표·사진', policy: '매일 자료를 갱신하고 6시간마다 갱신 필요 여부와 실패를 다시 확인합니다. 원본 확인에 실패하면 마지막 정상 자료를 유지합니다.', lastSuccess: '마지막 성공', scheduled: 'GitHub 마지막 예약 수집 성공', recovery: '마지막 보완 수집 성공', recoveryDetails: '보완 수집 실행 상세', recovered: '자동 갱신 정상 · 보완 수집 성공', autoOverdue: '자동 수집 지연', details: '실행 상세', waiting: 'GitHub 예약 수집 성공 기록 없음', overdue: 'GitHub 예약 수집 지연', dataUpdated: '자료 버전', lastError: '최근 오류', resolved: '최근 오류 (해결됨)', nextRetry: '재시도 가능 시각', none: '기록 없음', items: '개', refresh: '상태 다시 확인', actions: '예약 실행 기록', unavailable: '업데이트 상태를 확인할 수 없습니다. 기존 자료를 표시하며 자동으로 다시 확인합니다.', stale: '갱신 지연', states: { idle: '첫 갱신 대기', succeeded: '정상', failed: '갱신 실패 · 자동 재시도 대기', 'needs-action': '원본 확인 필요' } },
+  en: { title: 'Automatic list updates', catalog: 'New products and catalog', funding: 'Funding announcements and photos', policy: 'Data is refreshed daily. Checks every six hours retry failures while retaining the last valid snapshot.', lastSuccess: 'Last success', scheduled: 'Last GitHub scheduled collection', recovery: 'Last successful recovery collection', recoveryDetails: 'Recovery run details', recovered: 'Automatic updates healthy · Recovery succeeded', autoOverdue: 'Automatic collection overdue', details: 'Run details', waiting: 'GitHub · No successful scheduled collection recorded', overdue: 'GitHub · Scheduled collection overdue', dataUpdated: 'Data version', lastError: 'Last error', resolved: 'Last error (resolved)', nextRetry: 'Eligible to retry after', none: 'No record', items: 'items', refresh: 'Check status', actions: 'Scheduled run history', unavailable: 'Update status is unavailable. Showing saved data and checking again automatically.', stale: 'Update overdue', states: { idle: 'Awaiting first refresh', succeeded: 'Healthy', failed: 'Update failed; awaiting automatic retry', 'needs-action': 'Source needs attention' } },
 };
 export default function ContentUpdateStatus({ sources = ['catalog', 'funding'], lang = 'ko' }) {
   const text = copy[lang] || copy.ko;
@@ -43,21 +53,27 @@ export default function ContentUpdateStatus({ sources = ['catalog', 'funding'], 
   return <section aria-label={text.title} style={{ margin: '12px 0', padding: 14, border: '1px solid var(--color-border, #ddd)', borderRadius: 8, lineHeight: 1.6 }}>
     <h3>{text.title}</h3><p>{text.policy}</p>
     {data && sources.filter(name => name === 'catalog' || name === 'funding').map(name => {
-      const row = data.sources[name], stale = row.state === 'succeeded' && row.lastSuccessAt && Date.now() - Date.parse(row.lastSuccessAt) > 36 * 3600000;
+      const row = data.sources[name];
+      const expired = value => Date.now() - Date.parse(value) > OVERDUE_MS;
+      const stale = row.state === 'succeeded' && row.lastSuccessAt && expired(row.lastSuccessAt);
       const resolved = row.lastErrorAt && row.lastSuccessAt && Date.parse(row.lastSuccessAt) >= Date.parse(row.lastErrorAt);
-      const scheduledAt = row.lastScheduledSuccessAt;
-      const scheduled = timestamp(scheduledAt) && Date.parse(scheduledAt) <= Date.parse(row.lastSuccessAt) &&
-        Date.parse(scheduledAt) <= Date.parse(data.checkedAt) && new Date(scheduledAt).toISOString().slice(0, 19) === scheduledAt.slice(0, 19);
-      const runId = row.lastScheduledRunId;
-      const hasRun = scheduled && typeof runId === 'string' && /^[1-9]\d{0,19}$/.test(runId);
+      const scheduledAt = row.lastScheduledSuccessAt, recoveryAt = row.lastRecoverySuccessAt;
+      const scheduled = validSuccess(scheduledAt, row, data.checkedAt);
+      const recovery = validSuccess(recoveryAt, row, data.checkedAt) && validRunId(row.lastRecoveryRunId);
+      const recovered = recovery && !expired(recoveryAt) && (!scheduled || Date.parse(recoveryAt) > Date.parse(scheduledAt));
+      const status = recovered && row.state === 'succeeded' ? text.recovered : text.states[row.state];
       return <section key={name} aria-label={text[name]}>
-        <strong>{text[name]}</strong> · <span role="status">{stale ? text.stale : text.states[row.state]}</span>
+        <strong>{text[name]}</strong> · <span role="status">{stale ? text.stale : status}</span>
         {row.itemCount !== null && <span> · {row.itemCount.toLocaleString()} {text.items}</span>}
         <p>{text.lastSuccess}: {time(row.lastSuccessAt)}<br />
           {scheduled ? <>{text.scheduled}: <time dateTime={scheduledAt}>{time(scheduledAt)}</time>
-            {Date.now() - Date.parse(scheduledAt) > 36 * 3600000 && <> · {text.overdue}</>}
-            {hasRun && <> · <a href={ACTIONS + '/runs/' + runId} target="_blank" rel="noopener noreferrer">{text.details}</a></>}
+            {!recovered && expired(scheduledAt) && <> · {text.overdue}</>}
+            <RunLink id={row.lastScheduledRunId} label={text.details} />
           </> : text.waiting}<br />
+          {recovery && <>{text.recovery} · <time dateTime={recoveryAt}>{time(recoveryAt)}</time>
+            {!scheduled && expired(recoveryAt) && <> · {text.autoOverdue}</>}
+            <RunLink id={row.lastRecoveryRunId} label={text.recoveryDetails} /><br />
+          </>}
           {text.dataUpdated}: {time(row.dataUpdatedAt)}</p>
         {row.lastErrorCode && <p>{resolved ? text.resolved : text.lastError}: {time(row.lastErrorAt)} · {row.lastErrorCode}</p>}
         {row.nextRetryAt && <p>{text.nextRetry}: {time(row.nextRetryAt)}</p>}

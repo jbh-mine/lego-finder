@@ -40,7 +40,8 @@ async function verify(expected, get = download) {
     throw new Error('Funding bundle mismatch');
   }
   return { event: 'content-publication-verified', sets: manifest.counts.sets, finalists: funding.upcoming.length,
-    catalogRun: status.sources.catalog.lastScheduledRunId ?? null, fundingRun: status.sources.funding.lastScheduledRunId ?? null };
+    catalogRun: status.sources.catalog.lastScheduledRunId ?? null, fundingRun: status.sources.funding.lastScheduledRunId ?? null,
+    catalogRecoveryRun: status.sources.catalog.lastRecoveryRunId ?? null, fundingRecoveryRun: status.sources.funding.lastRecoveryRunId ?? null };
 }
 async function main() {
   const expected = expectedFiles();

@@ -56,3 +56,50 @@ test('never links malformed or inconsistent scheduled records and warns about ov
   expect(screen.getByText(/No successful scheduled collection recorded/)).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Run details' })).not.toBeInTheDocument();
 });
+
+test('a recent recovery keeps automatic updates healthy with a late or missing GitHub run', async () => {
+  const data = statusDocument();
+  const scheduledAt = new Date(Date.parse(now) - 48 * 3600000).toISOString();
+  Object.assign(data.sources.catalog, { lastScheduledSuccessAt: scheduledAt, lastScheduledRunId: '101',
+    lastRecoverySuccessAt: now, lastRecoveryRunId: '102' });
+  Object.assign(data.sources.funding, { lastRecoverySuccessAt: now, lastRecoveryRunId: '103' });
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => data }));
+  render(<ContentUpdateStatus />);
+  const catalog = within(await screen.findByRole('region', { name: '신제품·카탈로그' }));
+  const funding = within(screen.getByRole('region', { name: '펀딩 발표·사진' }));
+  expect(screen.getAllByText('자동 갱신 정상 · 보완 수집 성공')).toHaveLength(2);
+  expect(screen.getAllByText(/마지막 보완 수집 성공/)).toHaveLength(2);
+  expect(screen.queryByText(/수집 지연/)).not.toBeInTheDocument();
+  expect(catalog.getByRole('link', { name: '실행 상세' })).toHaveAttribute('href', 'https://github.com/jbh-mine/lego-finder/actions/runs/101');
+  expect(catalog.getByRole('link', { name: '보완 수집 실행 상세' })).toHaveAttribute('href', 'https://github.com/jbh-mine/lego-finder/actions/runs/102');
+  expect(funding.getByRole('link', { name: '보완 수집 실행 상세' })).toHaveAttribute('href', 'https://github.com/jbh-mine/lego-finder/actions/runs/103');
+  expect(funding.queryByRole('link', { name: '실행 상세' })).not.toBeInTheDocument();
+});
+
+test('a newer schedule or a subsequent failure takes precedence over a prior recovery', async () => {
+  const data = statusDocument();
+  const lastRecoverySuccessAt = new Date(Date.parse(now) - 3600000).toISOString();
+  Object.assign(data.sources.catalog, { lastScheduledSuccessAt: now, lastScheduledRunId: '304', lastRecoverySuccessAt, lastRecoveryRunId: '302' });
+  Object.assign(data.sources.funding, { state: 'failed', lastErrorAt: now, lastErrorCode: 'TIMEOUT', lastSuccessAt: lastRecoverySuccessAt,
+    lastRecoverySuccessAt, lastRecoveryRunId: '303' });
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => data }));
+  render(<ContentUpdateStatus lang="en" />);
+  const catalog = within(await screen.findByRole('region', { name: 'New products and catalog' }));
+  const funding = within(screen.getByRole('region', { name: 'Funding announcements and photos' }));
+  expect(catalog.getByRole('status')).toHaveTextContent('Healthy');
+  expect(funding.getByRole('status')).toHaveTextContent('Update failed');
+  expect(screen.queryByText(/Recovery succeeded/)).not.toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: 'Recovery run details' })).toHaveLength(2);
+});
+
+test('inconsistent recovery metadata cannot link to a run or suppress overdue warnings', async () => {
+  const data = statusDocument();
+  const lastScheduledSuccessAt = new Date(Date.parse(now) - 48 * 3600000).toISOString();
+  Object.assign(data.sources.catalog, { lastScheduledSuccessAt, lastScheduledRunId: '401', lastRecoverySuccessAt: now, lastRecoveryRunId: '4/../2' });
+  Object.assign(data.sources.funding, { lastScheduledSuccessAt, lastScheduledRunId: '402', lastRecoverySuccessAt: '2099-01-01T00:00:00Z', lastRecoveryRunId: '403' });
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => data }));
+  render(<ContentUpdateStatus lang="en" />);
+  expect(await screen.findAllByText(/Scheduled collection overdue/)).toHaveLength(2);
+  expect(screen.queryByRole('link', { name: 'Recovery run details' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Recovery succeeded/)).not.toBeInTheDocument();
+});
