@@ -31,6 +31,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../brickowl-price-rounding.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../brickowl-cloud.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../brickowl-capacity.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../brickowl-recovery.sql', import.meta.url), 'utf8'));
 });
 after(async () => { if (db) await db.close(); });
 beforeEach(async () => { await db.exec('begin'); await db.query('update lego_market.settings set collector_token_hash=$1', [HASH]); });
@@ -405,4 +406,179 @@ test('empty raw history with allocated pages is physically reclaimed under press
   const after=(await db.query("select pg_relation_size('lego_market.owl_observations'::regclass)::int as bytes,(select count(*)::int from lego_market.owl_observations) as rows")).rows[0];
   assert.deepEqual(after,{bytes:0,rows:0});
   assert.equal((await watch()).body.current.salesAverage6m,100);
+});
+
+const operation = (event, runId = 'test-run-1', attempt = 1, extra = {}) => dispatch('operation', { name: 'collector', event, runId, attempt, ...extra });
+const operations = async () => (await dispatch('health')).body.operations;
+const stripTransaction = sql => sql.replace(/^begin;$/gm, '').replace(/^commit;$/gm, '');
+
+test('operations expose exactly safe public fields and cannot claim a price publication', async () => {
+  const names = ['state','lastAttemptAt','lastSuccessAt','lastErrorAt','lastErrorCode','consecutiveFailures','nextRetryAt'].sort();
+  const initial = await operations();
+  assert.deepEqual(Object.keys(initial).sort(), ['collector','maintenance']);
+  for (const component of Object.values(initial)) assert.deepEqual(Object.keys(component).sort(), names);
+  assert.equal(initial.collector.state, 'idle');
+  assert.equal((await operation('start')).httpStatus, 200);
+  assert.equal((await operation('success')).httpStatus, 200);
+  assert.equal((await operations()).collector.state, 'succeeded');
+  assert.ok((await operations()).collector.lastSuccessAt);
+  assert.equal((await dispatch('health')).body.collector.lastSuccessAt, null);
+  assert.deepEqual((await db.query(`select has_table_privilege('anon','lego_market.owl_operations','select') as anon,
+    has_table_privilege('authenticated','lego_market.owl_operations','update') as auth,
+    has_function_privilege('anon','lego_market.owl_report_operation(jsonb)','execute') as helper`)).rows, [{anon:false,auth:false,helper:false}]);
+  assert.equal((await watch()).body.operations.collector.state, 'succeeded');
+});
+
+test('operation lifecycle deduplicates failed attempts and retains the historical error after recovery', async () => {
+  const retryAt = new Date(Date.now()+60000).toISOString();
+  await operation('start');
+  await operation('failure','test-run-1',1,{errorCode:'UPSTREAM_UNAVAILABLE',retryAt});
+  const failed = (await operations()).collector;
+  assert.equal(failed.state,'retrying');assert.equal(failed.consecutiveFailures,1);assert.equal(failed.nextRetryAt,retryAt);
+  await operation('failure','test-run-1',1,{errorCode:'UPSTREAM_UNAVAILABLE',retryAt});
+  await operation('start','test-run-1',1);
+  assert.deepEqual((await operations()).collector,failed);
+  await operation('start','test-run-1',2);await operation('success','test-run-1',2);
+  const recovered=(await operations()).collector;
+  assert.equal(recovered.state,'succeeded');assert.equal(recovered.consecutiveFailures,0);assert.equal(recovered.nextRetryAt,null);
+  assert.equal(recovered.lastErrorAt,failed.lastErrorAt);assert.equal(recovered.lastErrorCode,'UPSTREAM_UNAVAILABLE');
+  await operation('failure','test-run-1',2,{errorCode:'PROVIDER_AUTH',retryAt:null});
+  assert.deepEqual((await operations()).collector,recovered);
+});
+
+test('late old starts and outcomes cannot replace a newer completed run; active runs are exclusive', async () => {
+  await operation('start','old-A');
+  const busy=await operation('start','new-B');assert.equal(busy.httpStatus,409);assert.equal(busy.body.error.code,'OPERATION_BUSY');
+  await operation('success','old-A');await operation('start','new-B');await operation('success','new-B');
+  const newer=(await operations()).collector;
+  await operation('start','old-A',2);await operation('failure','old-A',2,{errorCode:'PROVIDER_AUTH',retryAt:null});
+  await operation('success','old-A');assert.deepEqual((await operations()).collector,newer);
+  for(let i=0;i<36;i++){await operation('start',`bounded-${i}`);await operation('success',`bounded-${i}`);}
+  assert.equal((await db.query("select cardinality(retired_run_ids)::int as n from lego_market.owl_operations where name='collector'")).rows[0].n,32);
+});
+
+test('worker lifecycle rejects impersonated maintenance, unknown fields, unsafe codes and malformed IDs', async () => {
+  for(const payload of [
+    {name:'maintenance',event:'success',runId:'a',attempt:1}, {name:'collector',event:'start',runId:'a b',attempt:1},
+    {name:'collector',event:'start',runId:'https://example.invalid',attempt:1}, {name:'collector',event:'start',runId:'a',attempt:0},
+    {name:'collector',event:'start',runId:'a',attempt:1,secret:'redact'},
+    {name:'collector',event:'failure',runId:'a',attempt:1,errorCode:'raw key error',retryAt:null},
+    {name:'collector',event:'failure',runId:'a',attempt:1,errorCode:'OPERATION_BUSY',retryAt:null},
+    {name:'collector',event:'failure',runId:'a',attempt:1,errorCode:'DB_ERROR',retryAt:'2020-01-01T00:00:00Z'}
+  ]) assert.equal((await dispatch('operation',payload)).httpStatus,400);
+  assert.equal((await dispatch('operation',{name:'collector',event:'start',runId:'a',attempt:1},null)).httpStatus,401);
+  assert.equal((await dispatch('maintain',{},null)).httpStatus,401);
+  assert.equal((await dispatch('maintain',{event:'success'})).httpStatus,400);
+  await operation('start');await operation('failure','test-run-1',1,{errorCode:'PROVIDER_AUTH',retryAt:new Date(Date.now()+60000).toISOString()});
+  assert.equal((await operations()).collector.state,'needs-action');assert.equal((await operations()).collector.nextRetryAt,null);
+});
+
+test('public status detects hard-killed and missed runs without overwriting stored error history', async () => {
+  await db.exec("update lego_market.owl_operations set state='running',last_attempt_at=clock_timestamp()-interval '26 minutes' where name='collector'");
+  assert.equal((await operations()).collector.state,'stalled');
+  await db.exec("update lego_market.owl_operations set state='succeeded',last_success_at=clock_timestamp()-interval '121 minutes' where name='collector'");
+  assert.equal((await operations()).collector.state,'stalled');
+  for(const state of ['needs-action','retrying']){
+    await db.query("update lego_market.owl_operations set state=$1 where name='collector'",[state]);
+    assert.equal((await operations()).collector.state,state);
+  }
+  await db.exec("update lego_market.owl_settings set maintenance_paused=true; update lego_market.owl_operations set state='retrying',next_retry_at=clock_timestamp()+interval '1 hour' where name='maintenance'");
+  assert.equal((await operations()).maintenance.state,'idle');assert.equal((await operations()).maintenance.nextRetryAt,null);
+});
+
+test('mixed batch lost acknowledgements replay without changing prices, counters or failure backoff', async () => {
+  await dispatch('heartbeat',{providerConfigured:true});await watch('10294-1');await watch('75192-1');
+  const jobs=(await dispatch('claim_batch')).body.jobs;
+  const items=[published(jobs[0]),{leaseId:jobs[1].leaseId,setNum:jobs[1].setNum,errorCode:'NOT_FOUND'}];
+  const first=await dispatch('publish_batch',{items});assert.ok(first.body.results.every(r=>r.ok));
+  const snapshot=await db.query('select * from lego_market.owl_watches order by set_num');
+  const rows=await db.query('select * from lego_market.owl_observations order by set_num,condition');
+  const counts=await db.query('select claims_today,last_success_at from lego_market.owl_settings');
+  assert.ok((await dispatch('publish_batch',{items})).body.results.every(r=>r.ok));
+  assert.deepEqual((await db.query('select * from lego_market.owl_watches order by set_num')).rows,snapshot.rows);
+  assert.deepEqual((await db.query('select * from lego_market.owl_observations order by set_num,condition')).rows,rows.rows);
+  assert.deepEqual((await db.query('select claims_today,last_success_at from lego_market.owl_settings')).rows,counts.rows);
+  assert.equal((await dispatch('publish',{...items[0],boid:'999999'})).httpStatus,400);
+  assert.equal((await dispatch('failure',{...items[1],errorCode:'PROVIDER_AUTH'})).httpStatus,400);
+  assert.deepEqual((await db.query('select * from lego_market.owl_watches order by set_num')).rows,snapshot.rows);
+});
+
+test('publication receipts compare timestamps semantically and preserve the original observation', async () => {
+  const item=published(await claim());item.observedAt=item.observedAt.replace(/\.\d{3}Z$/,'Z');
+  assert.equal((await dispatch('publish',item)).httpStatus,200);
+  assert.equal((await dispatch('publish',{...item,observedAt:new Date(item.observedAt).toISOString()})).httpStatus,200);
+  assert.equal((await db.query('select count(*)::int as n from lego_market.owl_observations')).rows[0].n,2);
+});
+
+test('maintenance records real completion, respects operator pause and skips a premature retry', async () => {
+  await db.exec("update lego_market.owl_operations set state='idle',last_success_at=null where name='maintenance'");
+  const done=await dispatch('maintain');assert.equal(done.httpStatus,200);assert.equal(done.body.ok,true);assert.equal(done.body.operations.maintenance.state,'succeeded');
+  const before=done.body.operations.maintenance;
+  assert.deepEqual((await dispatch('maintain')).body.operations.maintenance,before);
+  await db.exec("update lego_market.owl_operations set state='retrying',next_retry_at=clock_timestamp()+interval '15 minutes' where name='maintenance'");
+  assert.equal((await dispatch('maintain')).body.operations.maintenance.state,'retrying');
+  await db.exec('update lego_market.owl_settings set maintenance_paused=true');
+  assert.equal((await dispatch('maintain')).body.operations.maintenance.state,'idle');
+  assert.equal((await db.query("select state from lego_market.owl_operations where name='maintenance'")).rows[0].state,'retrying');
+});
+
+test('maintenance retries only transient transactions up to three times and retains sanitized recovery history', async () => {
+  await db.exec(`update lego_market.owl_operations set state='idle',last_success_at=null where name='maintenance';
+    create sequence lego_market.test_maintenance_calls;
+    create or replace function lego_market.owl_maintain_history() returns void language plpgsql set search_path='' as $$
+    begin if nextval('lego_market.test_maintenance_calls')<3 then raise exception using errcode='40001',message='private secret must never escape';end if;end $$;`);
+  const result=(await dispatch('maintain')).body;assert.equal(result.ok,true);assert.equal(result.operations.maintenance.state,'succeeded');
+  assert.equal(result.operations.maintenance.lastErrorCode,'DB_TRANSIENT');assert.ok(result.operations.maintenance.lastErrorAt);
+  assert.equal(result.operations.maintenance.consecutiveFailures,0);assert.equal(result.operations.maintenance.nextRetryAt,null);
+  assert.equal((await db.query('select last_value::int as n from lego_market.test_maintenance_calls')).rows[0].n,3);
+  assert.ok(!JSON.stringify(result).includes('private secret'));
+});
+
+test('permanent and timeout maintenance errors are visible without rolling back valid price collection', async () => {
+  for(const [sqlstate,error,state,retries] of [['40P01','DB_TRANSIENT','retrying',3],['57014','DB_TIMEOUT','retrying',1],['42501','DB_PERMISSION','needs-action',1],['53100','DB_CAPACITY','retrying',1],['XX000','DB_ERROR','retrying',1]]){
+    await db.exec(`drop sequence if exists lego_market.test_maintenance_calls;create sequence lego_market.test_maintenance_calls;
+      create or replace function lego_market.owl_maintain_history() returns void language plpgsql set search_path='' as $$
+      begin perform nextval('lego_market.test_maintenance_calls');raise exception using errcode='${sqlstate}',message='hidden credential';end $$;
+      update lego_market.owl_operations set state='idle',next_retry_at=null where name='maintenance';`);
+    const result=(await dispatch('maintain')).body;
+    assert.equal(result.ok,true);assert.equal(result.operations.maintenance.state,state);assert.equal(result.operations.maintenance.lastErrorCode,error);
+    assert.equal((await db.query('select last_value::int as n from lego_market.test_maintenance_calls')).rows[0].n,retries);
+    assert.equal(result.operations.maintenance.nextRetryAt===null,state==='needs-action');assert.ok(!JSON.stringify(result).includes('hidden credential'));
+    assert.equal((await dispatch('maintain')).body.operations.maintenance.state,state);
+    assert.equal((await db.query('select last_value::int as n from lego_market.test_maintenance_calls')).rows[0].n,retries);
+  }
+  await db.exec('update lego_market.owl_settings set last_cleanup_at=null');
+  const job=await claim();assert.ok(job);assert.equal((await dispatch('publish',published(job))).httpStatus,200);
+  assert.equal((await watch()).body.current.salesAverage6m,100);assert.equal((await operations()).maintenance.lastErrorCode,'DB_ERROR');
+});
+
+test('recovery migration is repeatable and preserves publication receipts, lifecycle, prices and Kuji access', async () => {
+  const item=published(await claim());await dispatch('publish',item);await operation('start');await operation('success');
+  const saved=(await watch()).body;
+  await db.exec(stripTransaction(await readFile(new URL('../brickowl-recovery.sql',import.meta.url),'utf8')));
+  const after=(await watch()).body;
+  assert.deepEqual(after.operations,saved.operations);assert.deepEqual(after.current,saved.current);assert.deepEqual(after.history,saved.history);
+  assert.equal((await dispatch('publish',item)).httpStatus,200);
+  assert.equal((await db.query("select has_table_privilege('authenticated','public.kuji_probe','select') as allowed")).rows[0].allowed,true);
+});
+
+test('owner watchdog repairs only its fixed maintenance schedule and respects deliberate pause', async () => {
+  await db.exec(`create schema cron;
+    create table cron.job(jobid bigint generated always as identity primary key,jobname text unique,username text not null default current_user,schedule text,command text,active boolean default true);
+    create table cron.job_run_details(jobid bigint,start_time timestamptz);
+    create function cron.schedule(job_name text,schedule text,command text) returns bigint language plpgsql as $$declare id bigint;begin
+      insert into cron.job(jobname,schedule,command) values(job_name,schedule,command) on conflict(jobname) do update set schedule=excluded.schedule,command=excluded.command returning jobid into id;return id;end $$;
+    create function cron.alter_job(job_id bigint,schedule text default null,command text default null,database text default null,username text default null,active boolean default null) returns void language sql as $$
+      update cron.job set active=coalesce(alter_job.active,job.active) where jobid=job_id $$;
+    insert into cron.job(jobname,schedule,command,active) values('kuji-independent','* * * * *','select 42',false);`);
+  await db.exec(stripTransaction(await readFile(new URL('../brickowl-history-cron.sql',import.meta.url),'utf8')));
+  await db.exec("update cron.job set active=false,schedule='0 0 * * *',command='select 0' where jobname='lego-owl-history-maintenance-v1';select lego_market.owl_recovery_watchdog()");
+  const repaired=(await db.query("select active,schedule,command=lego_market.owl_maintenance_command() as correct from cron.job where jobname='lego-owl-history-maintenance-v1'")).rows[0];
+  assert.deepEqual(repaired,{active:true,schedule:'43 * * * *',correct:true});
+  assert.deepEqual((await db.query("select active,schedule,command from cron.job where jobname='kuji-independent'")).rows,[{active:false,schedule:'* * * * *',command:'select 42'}]);
+  assert.equal((await db.query("select has_function_privilege('service_role','lego_market.owl_recovery_watchdog()','execute') as allowed")).rows[0].allowed,false);
+  await db.exec("delete from cron.job where jobname='lego-owl-history-maintenance-v1';select lego_market.owl_recovery_watchdog()");
+  assert.equal((await db.query("select count(*)::int as n from cron.job where jobname='lego-owl-history-maintenance-v1'")).rows[0].n,1);
+  await db.exec("update lego_market.owl_settings set maintenance_paused=true;update cron.job set active=false where jobname='lego-owl-history-maintenance-v1';select lego_market.owl_recovery_watchdog()");
+  assert.equal((await db.query("select active from cron.job where jobname='lego-owl-history-maintenance-v1'")).rows[0].active,false);
 });

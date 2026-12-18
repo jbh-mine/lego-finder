@@ -4,7 +4,7 @@ GitHub Pages에서 동작하는 레고 세트 검색 및 컬렉션 관리 웹앱
 
 > **라이브 데모**: https://jbh-mine.github.io/lego-finder
 
-현재 자동 가격 수집은 무료 GitHub Actions와 기존 Kuji Supabase에 연결됩니다. PC 종료와 관계없이 실행되며 희소가치에서 조회한 제품 전체를 지속 갱신 목록에 등록합니다. 고정 50개 제한은 제거했습니다. GBP 판매 집계·호가와 일별 관측은 출처·시각을 구분해 표시합니다. [클라우드 운영·비활성 중지 예방·DB 이력 관리](docs/MARKET_BRICKOWL.md)와 [실행 상태](https://github.com/jbh-mine/lego-finder/actions/workflows/collect-brickowl.yml)를 확인하세요.
+현재 자동 가격 수집은 카드 등록 없는 무료 GitHub Actions와 기존 Kuji Supabase에 연결됩니다. PC 종료와 관계없이 희소가치에서 조회한 제품 전체를 지속 갱신하며 고정 50개 제한은 없습니다. 일시 오류는 제한적으로 재시도하고, 별도 복구 예약이 수집 실패·누락과 DB 정리 중단을 확인합니다. 화면은 1분마다 실행 상태를 확인해 마지막 성공·오류·재시도와 실제 가격 관측 시각을 구분해 표시합니다. 이력은 일별·월별로 관리하고 용량 안전선에서 추가 저장을 제어합니다. [운영·자동 복구·중지 방법·DB 이력 관리](docs/MARKET_BRICKOWL.md)와 [실행 상태](https://github.com/jbh-mine/lego-finder/actions/workflows/collect-brickowl.yml)를 확인하세요.
 
 ---
 

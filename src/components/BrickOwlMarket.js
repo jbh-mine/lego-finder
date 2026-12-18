@@ -22,6 +22,12 @@ const copy = {
     six: '6개월 판매가격 평균', two: '2년 판매가격 평균', ask: '현재 최저 판매 호가', range: '6개월 판매가격 범위', lots: '판매 중 lot 수',
     none: '자료 없음', history: '일별 가격 관측 이력', observations: '일별 관측', months: '월별 집계', days: '관측 기간', dayUnit: '일',
     historyNote: '실제 수집일부터 같은 상품 상태의 6개월 판매가격 평균을 하루 한 점 저장합니다. 거래별 날짜·거래 건수는 제공되지 않습니다. 같은 날 재조회는 한 점을 갱신합니다.',
+    operationsTitle: '자동 수집·DB 정리 상태', collectorOperation: '자동 수집 실행', maintenanceOperation: 'DB 이력 정리',
+    operationStates: { idle: '대기', running: '실행 중', succeeded: '정상', retrying: '재시도 대기', failed: '실패', 'needs-action': '설정 확인 필요', stalled: '실행 지연·중단 감지' },
+    lastAttempt: '마지막 시도', lastSucceeded: '마지막 성공', lastOperationError: '최근 오류', resolvedOperationError: '최근 오류 (해결됨)',
+    failures: '연속 실패', nextRetry: '다음 재시도 예정', operationErrorCode: '오류 코드',
+    operationNote: '수집 실행 성공 시각과 개별 제품의 가격 저장 시각은 다릅니다. 일시 오류는 자동 재시도하며 인증·설정 오류는 운영자 확인이 필요합니다.',
+    operationUnavailable: '수집·정리 상태 확인에 연결하지 못했습니다. 마지막 확인 상태를 표시하며 자동으로 다시 확인합니다.',
     capacityTitle: '저장 용량 관리', dbUsage: '공유 DB 사용량 / 보호 기준', legoUsage: 'LEGO 자료 사용량 / 예산',
     capacityNormal: '최신 가격 갱신과 이력 저장을 계속합니다.', capacityCompact: '오래된 일별 원자료를 월별 중앙값으로 정리해 용량을 보호합니다. 최신 가격 갱신은 계속합니다.',
     capacityPaused: '용량 보호를 위해 새 이력 행 추가를 보류합니다. 기존 이력 행과 최신 가격은 계속 갱신합니다.',
@@ -54,6 +60,12 @@ const copy = {
     six: 'Six-month average sold price', two: 'Two-year average sold price', ask: 'Lowest current asking price', range: 'Six-month sold-price range', lots: 'Current asking lots',
     none: 'Unavailable', history: 'Daily price observations', observations: 'Daily observations', months: 'Monthly summaries', days: 'Observed span', dayUnit: 'days',
     historyNote: 'One observation of the same condition’s six-month average sold price per actual collection day. Individual sale dates and trade counts are not supplied. A same-day recheck updates that day’s point.',
+    operationsTitle: 'Collection and database maintenance', collectorOperation: 'Collection runs', maintenanceOperation: 'Database history maintenance',
+    operationStates: { idle: 'Idle', running: 'Running', succeeded: 'Healthy', retrying: 'Waiting to retry', failed: 'Failed', 'needs-action': 'Configuration needs attention', stalled: 'Delayed or interrupted run detected' },
+    lastAttempt: 'Last attempt', lastSucceeded: 'Last success', lastOperationError: 'Most recent error', resolvedOperationError: 'Most recent error (resolved)',
+    failures: 'Consecutive failures', nextRetry: 'Next retry expected', operationErrorCode: 'Error code',
+    operationNote: 'A successful collection run and an individual product price publication have different timestamps. Temporary failures are retried automatically; authentication and configuration errors need operator attention.',
+    operationUnavailable: 'Could not refresh collection and maintenance status. Showing the last checked state and retrying automatically.',
     capacityTitle: 'Storage management', dbUsage: 'Shared DB usage / safety budget', legoUsage: 'LEGO data usage / budget',
     capacityNormal: 'Latest prices and history continue updating.', capacityCompact: 'Older daily records are compacted into monthly medians to protect storage. Latest prices continue updating.',
     capacityPaused: 'Adding new history rows is paused to protect storage. Existing history rows and latest prices continue updating.',
@@ -78,6 +90,30 @@ const validCollection = value => value && typeof value === 'object' && !Array.is
   Number.isSafeInteger(value.trackedProducts) && value.trackedProducts >= 0 &&
   Number.isSafeInteger(value.dueProducts) && value.dueProducts >= 0 && value.dueProducts <= value.trackedProducts &&
   value.productLimit === null && value.refreshHours === 24 && value.scheduleMinutes === 60;
+const OPERATION_STATES = new Set(['idle', 'running', 'succeeded', 'retrying', 'failed', 'needs-action', 'stalled']);
+const OPERATION_ERRORS = new Set(['NOT_FOUND', 'AMBIGUOUS_SET', 'PROVIDER_AUTH', 'UPSTREAM_INVALID', 'UPSTREAM_UNAVAILABLE', 'UPSTREAM_RATE_LIMITED',
+  'UPSTREAM_SCOPE_MISMATCH', 'COLLECTION_STOPPED', 'CACHE_INVALID', 'NOT_CONFIGURED', 'INVALID_CONFIGURATION', 'BRIDGE_UNAVAILABLE', 'BRIDGE_INVALID',
+  'UNAUTHORIZED', 'LEASE_EXPIRED', 'QUOTA_EXCEEDED', 'RATE_LIMITED', 'RETRY_EXHAUSTED', 'DB_TRANSIENT', 'DB_TIMEOUT', 'DB_PERMISSION', 'DB_CAPACITY', 'DB_ERROR', 'MAINTENANCE_FAILED']);
+const OPERATION_FIELDS = ['state', 'lastAttemptAt', 'lastSuccessAt', 'lastErrorAt', 'lastErrorCode', 'consecutiveFailures', 'nextRetryAt'];
+const exactOperationFields = (value, names) => value && typeof value === 'object' && !Array.isArray(value) &&
+  Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
+export function validateBrickOwlOperations(value, now = Date.now()) {
+  if (!exactOperationFields(value, ['collector', 'maintenance'])) return false;
+  return ['collector', 'maintenance'].every(name => {
+    const row = value[name];
+    return exactOperationFields(row, OPERATION_FIELDS) && OPERATION_STATES.has(row.state) &&
+      ['lastAttemptAt', 'lastSuccessAt', 'lastErrorAt'].every(key => row[key] === null || (owlTimestamp(row[key]) && Date.parse(row[key]) <= now + MINUTE)) &&
+      nullableTimestamp(row.nextRetryAt) && Number.isSafeInteger(row.consecutiveFailures) && row.consecutiveFailures >= 0 && row.consecutiveFailures <= 2147483647 &&
+      (row.lastErrorCode === null || OPERATION_ERRORS.has(row.lastErrorCode)) && (row.lastErrorCode === null) === (row.lastErrorAt === null) &&
+      (row.state !== 'succeeded' || row.consecutiveFailures === 0);
+  });
+}
+export function brickOwlOperationState(row, now = Date.now()) {
+  if (row.state === 'running' && row.lastAttemptAt && now - Date.parse(row.lastAttemptAt) > 25 * MINUTE) return 'stalled';
+  if (['succeeded', 'running', 'retrying'].includes(row.state) && row.lastAttemptAt && now - Date.parse(row.lastAttemptAt) > 2 * 60 * MINUTE &&
+      !(row.state === 'retrying' && row.nextRetryAt && Date.parse(row.nextRetryAt) >= now)) return 'stalled';
+  return row.state;
+}
 // Brick Owl rounds averages to two decimals while extrema retain three.
 const PRICE_ROUNDING_TOLERANCE = 0.005 + 1e-9;
 const ordered = (value, min, max) => (min === null || max === null || min <= max) &&
@@ -93,6 +129,7 @@ export function validateBrickOwlResponse(data, expected, now = Date.now()) {
       (Object.hasOwn(data, 'monthlyHistory') && (!Array.isArray(data.monthlyHistory) || data.monthlyHistory.length > 1200 ||
         data.monthlyHistory.some(row => !isBrickOwlMonthlyHistoryRow(row, expected.condition, now, data.observedAt ? Date.parse(data.observedAt) : now)))) ||
       (Object.hasOwn(data, 'capacity') && !isBrickOwlCapacity(data.capacity)) ||
+      (Object.hasOwn(data, 'operations') && !validateBrickOwlOperations(data.operations, now)) ||
       !data.collector || typeof data.collector.online !== 'boolean' || typeof data.collector.configured !== 'boolean' ||
       !nullableTimestamp(data.collector.lastSeenAt) || !nullableTimestamp(data.collector.lastSuccessAt) ||
       (Object.hasOwn(data.collector, 'mode') && !['pc', 'github-actions'].includes(data.collector.mode)) ||
@@ -131,6 +168,7 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
   const text = copy[lang] || copy.ko;
   const [condition, setCondition] = useState('new'), [years, setYears] = useState(3);
   const [result, setResult] = useState(null), [failure, setFailure] = useState(null), [loading, setLoading] = useState(false);
+  const [operationHealth, setOperationHealth] = useState(null);
   const [clock, setClock] = useState(Date.now), [refreshAt, setRefreshAt] = useState(0);
   const refresh = useRef(null);
   let base = '';
@@ -180,8 +218,32 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
     // Language changes only presentation; keep the current request alive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, setNum, condition, key, validSet]);
-  if (!validSet) return null;
   const data = result && result.key === key ? result.data : null;
+  const operationsEnabled = Boolean(base && validSet && data && data.operations);
+  useEffect(() => {
+    let active = true, pending = false, controller = null, next = Date.now() + MINUTE;
+    setOperationHealth(null);
+    if (!operationsEnabled) return undefined;
+    async function tick() {
+      if (!active || pending || Date.now() < next || document.visibilityState === 'hidden') return;
+      pending = true; next = Date.now() + MINUTE; controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const response = await fetch(base + '/v1/brickowl/health', { signal: controller.signal, credentials: 'omit', cache: 'no-store' });
+        const body = await response.json();
+        if (!response.ok || body.schemaVersion !== 1 || body.provider !== 'brickowl' || body.ok !== true || !validateBrickOwlOperations(body.operations)) throw new Error('INVALID_RESPONSE');
+        if (active) setOperationHealth({ base, operations: body.operations, failed: false });
+      } catch (error) {
+        if (active) setOperationHealth(previous => ({ base, operations: previous && previous.base === base ? previous.operations : null, failed: true }));
+      } finally { clearTimeout(timer); pending = false; }
+    }
+    const interval = setInterval(tick, MINUTE);
+    document.addEventListener('visibilitychange', tick);
+    return () => { active = false; controller?.abort(); clearInterval(interval); document.removeEventListener('visibilitychange', tick); };
+  }, [base, operationsEnabled]);
+  if (!validSet) return null;
+  const operations = (operationHealth && operationHealth.base === base && operationHealth.operations) || (data && data.operations);
+
   const error = failure && failure.key === key ? failure.code : null;
   const cloud = data && data.collector.mode === 'github-actions';
   const errorText = code => code === 'COLLECTOR_OFFLINE' && cloud ? text.cloudOffline : text.errors[code] || text.errors.CONNECTION_FAILED;
@@ -210,6 +272,23 @@ export default function BrickOwlMarket({ setNum, server, lang = 'ko' }) {
       <p role="status">{text.tracked}: {data.collection.trackedProducts.toLocaleString()} {text.productUnit} · {text.due}: {data.collection.dueProducts.toLocaleString()} {text.productUnit}</p>
       <p style={muted}>{text.allProducts}</p>{cloud && <p style={muted}>{text.cloudSchedule}</p>}
     </>}
+    {operations && <section aria-label={text.operationsTitle}>
+      <h3>{text.operationsTitle}</h3>
+      {['collector', 'maintenance'].map(name => {
+        const operation = operations[name], state = brickOwlOperationState(operation, clock);
+        const resolved = operation.lastErrorAt && operation.lastSuccessAt && Date.parse(operation.lastSuccessAt) >= Date.parse(operation.lastErrorAt);
+        return <section key={name} aria-label={name === 'collector' ? text.collectorOperation : text.maintenanceOperation}>
+          <h4>{name === 'collector' ? text.collectorOperation : text.maintenanceOperation}</h4>
+          <p role="status">{text.operationStates[state]}</p>
+          <p>{text.lastAttempt}: {time(operation.lastAttemptAt)}<br />{text.lastSucceeded}: {time(operation.lastSuccessAt)}</p>
+          {operation.lastErrorCode && <p>{resolved ? text.resolvedOperationError : text.lastOperationError}: {time(operation.lastErrorAt)} · {text.operationErrorCode}: {operation.lastErrorCode}</p>}
+          <p>{text.failures}: {operation.consecutiveFailures}</p>
+          {operation.nextRetryAt && <p>{text.nextRetry}: {time(operation.nextRetryAt)}</p>}
+        </section>;
+      })}
+      <p style={muted}>{text.operationNote}</p>
+      {operationHealth && operationHealth.base === base && operationHealth.failed && <p role="status">{text.operationUnavailable}</p>}
+    </section>}
     {data && data.capacity && <section aria-label={text.capacityTitle}>
       <h3>{text.capacityTitle}</h3>
       <p>{text.dbUsage}: {(data.capacity.databaseBytes / 1000000).toFixed(1)} / {(data.capacity.databaseBudgetBytes / 1000000).toFixed(1)} MB</p>

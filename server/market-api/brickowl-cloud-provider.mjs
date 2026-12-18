@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { retryCloudOperation, cloudRetryAfter } from './brickowl-retry.mjs';
 import { BRICKOWL_BASE, BRICKOWL_USER_AGENT, normalizePriceHistory } from './brickowl-provider.mjs';
 
 const MAX_BYTES = 60 * 1024 * 1024;
@@ -8,7 +9,7 @@ const BOID = /^[1-9]\d{0,11}$/;
 const SET = /^\d{1,12}-\d{1,6}$/;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export class CloudProviderError extends Error {
-  constructor(code) { super('Brick Owl daily catalog operation failed.'); this.code = code; }
+  constructor(code, retryAfterMs = 0) { super('Brick Owl daily catalog operation failed.'); this.code = code; if (retryAfterMs > 0) this.retryAfterMs = retryAfterMs; }
 }
 const invalid = () => new CloudProviderError('UPSTREAM_INVALID');
 const columns = ['boid', ...['new', 'used'].flatMap(kind => [
@@ -113,8 +114,9 @@ export async function fetchCloudText(path, params, { apiKey, transport = fetch, 
       headers: { Authorization: 'Bearer ' + apiKey, Accept: path.endsWith('price_history_bulk') ? 'text/csv' : 'application/json', 'User-Agent': BRICKOWL_USER_AGENT } }); }
     catch { throw new CloudProviderError('UPSTREAM_UNAVAILABLE'); }
     if ([401, 403].includes(response.status)) throw new CloudProviderError('PROVIDER_AUTH');
-    if (response.status === 429) throw new CloudProviderError('UPSTREAM_RATE_LIMITED');
-    if (!response.ok || response.redirected || response.url && new URL(response.url).origin !== new URL(BRICKOWL_BASE).origin) throw new CloudProviderError('UPSTREAM_UNAVAILABLE');
+    if (response.status === 429) throw new CloudProviderError('UPSTREAM_RATE_LIMITED', cloudRetryAfter(response.headers.get('retry-after')));
+    if (response.status === 404) throw invalid();
+    if (!response.ok || response.redirected || response.url && new URL(response.url).origin !== new URL(BRICKOWL_BASE).origin) throw new CloudProviderError('UPSTREAM_UNAVAILABLE', cloudRetryAfter(response.headers.get('retry-after')));
     const length = response.headers.get('content-length');
     if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxBytes)) throw invalid();
     const reader = response.body?.getReader(); if (!reader) throw invalid();
@@ -133,6 +135,7 @@ export async function fetchCloudText(path, params, { apiKey, transport = fetch, 
     return text;
   };
   try { return await Promise.race([read(), timeout, interrupted]); }
+  catch (error) { if (error instanceof CloudProviderError) throw error; throw new CloudProviderError(error?.code === 'UPSTREAM_INVALID' ? 'UPSTREAM_INVALID' : 'UPSTREAM_UNAVAILABLE'); }
   finally { clearTimeout(timer); controller.abort(); signal?.removeEventListener('abort', abort); }
 }
 
@@ -147,49 +150,65 @@ async function atomicFile(path, content) {
 
 // The quota guard is checked before a cache miss downloads any catalog data.
 // Its current official user/quota response is normalized below.
-export function requireCloudDownloadQuota(payload) {
+export function requireCloudDownloadQuota(payload, required = [['catalog/price_history_bulk', 1], ['catalog/id_list', 2]], now = Date.now()) {
   checkApiError(payload);
   if (!object(payload) || !Number.isSafeInteger(payload.reset_time) || payload.reset_time <= 0 || !Array.isArray(payload.methods)) throw invalid();
+  const resetAt = payload.reset_time * 1000;
+  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(resetAt) || !Number.isFinite(new Date(resetAt).getTime()) ||
+      resetAt < now - 60000 || resetAt > now + 26 * 60 * 60 * 1000) throw invalid();
   const methods = new Map();
   for (const entry of payload.methods) {
     if (!object(entry) || typeof entry.method !== 'string' || methods.has(entry.method) ||
         !Number.isSafeInteger(entry.usage) || entry.usage < 0 || !Number.isSafeInteger(entry.quota) || entry.quota < 0) throw invalid();
     methods.set(entry.method, entry);
   }
-  for (const [method, requests] of [['catalog/price_history_bulk', 1], ['catalog/id_list', 2]]) {
+  for (const [method, requests] of required) {
     const entry = methods.get(method); if (!entry) throw invalid();
-    if (entry.usage + requests > entry.quota) throw new CloudProviderError('UPSTREAM_RATE_LIMITED');
+    if (entry.usage + requests > entry.quota) throw new CloudProviderError('UPSTREAM_RATE_LIMITED', Math.max(1000, payload.reset_time * 1000 - now));
   }
   return { resetTime: payload.reset_time };
 }
 
-export async function loadDailyCloudSnapshot({ apiKey, cacheDir, transport = fetch, now = Date.now, signal } = {}) {
+export async function loadDailyCloudSnapshot({ apiKey, cacheDir, transport = fetch, now = Date.now, signal, wait,
+  deadline = now() + 20 * 60 * 1000, onRetry = async () => {} } = {}) {
   if (typeof cacheDir !== 'string' || !cacheDir) throw new CloudProviderError('INVALID_CONFIGURATION');
   const fetchedAt = new Date(now()).toISOString(), date = fetchedAt.slice(0, 10), directory = join(cacheDir, date);
   const files = ['price-history.csv', 'ids-rebrickable.json', 'ids-set-number.json'];
-  let cached;
+  let cached, cacheRecovered = false;
   try { cached = JSON.parse(await boundedFile(join(directory, 'metadata.json'), 4096)); }
-  catch (error) { if (error.code !== 'ENOENT') throw new CloudProviderError('CACHE_INVALID'); }
+  catch (error) { if (error.code !== 'ENOENT') cacheRecovered = true; }
   if (cached) {
     try {
-      if (cached.schemaVersion !== 1 || cached.date !== date || typeof cached.fetchedAt !== 'string' || cached.fetchedAt.slice(0, 10) !== date || !Number.isFinite(Date.parse(cached.fetchedAt)) || Date.parse(cached.fetchedAt) > now() + 60000) throw invalid();
-      const [csv, rebrickable, setNumbers] = await Promise.all(files.map(file => boundedFile(join(directory, file))));
-      return { snapshot: buildCloudSnapshot({ csv, rebrickable: JSON.parse(rebrickable), setNumbers: JSON.parse(setNumbers), fetchedAt: cached.fetchedAt }), cacheHit: true };
-    } catch { throw new CloudProviderError('CACHE_INVALID'); }
+      if (![1, 2].includes(cached.schemaVersion) || cached.date !== date || typeof cached.fetchedAt !== 'string' || cached.fetchedAt.slice(0, 10) !== date || !Number.isFinite(Date.parse(cached.fetchedAt)) || Date.parse(cached.fetchedAt) > now() + 60000) throw invalid();
+      if (cached.schemaVersion === 2 && (typeof cached.generation !== 'string' || !/^[a-f0-9]{16}$/.test(cached.generation))) throw invalid();
+      const source = cached.schemaVersion === 2 ? join(directory, cached.generation) : directory;
+      const [csv, rebrickable, setNumbers] = await Promise.all(files.map(file => boundedFile(join(source, file))));
+      return { snapshot: buildCloudSnapshot({ csv, rebrickable: JSON.parse(rebrickable), setNumbers: JSON.parse(setNumbers), fetchedAt: cached.fetchedAt }), cacheHit: true, cacheRecovered: false };
+    } catch { cacheRecovered = true; }
   }
   const options = { apiKey, transport, signal };
-  let quota;
-  try { quota = JSON.parse(await fetchCloudText('/user/quota', {}, { ...options, maxBytes: 2 * 1024 * 1024 })); }
-  catch (error) { if (error instanceof CloudProviderError) throw error; throw invalid(); }
-  requireCloudDownloadQuota(quota);
-  const csv = await fetchCloudText('/catalog/price_history_bulk', { type: 'set' }, options);
-  const rebrickable = await fetchCloudText('/catalog/id_list', { type: 'Set', id_type: 'rebrickable_id' }, options);
-  const setNumbers = await fetchCloudText('/catalog/id_list', { type: 'Set', id_type: 'set_number' }, options);
+  const retryOptions = { now, signal, deadline, onRetry, ...(wait ? { wait } : {}) };
+  const quota = async () => {
+    const text = await retryCloudOperation(() => fetchCloudText('/user/quota', {}, { ...options, maxBytes: 2 * 1024 * 1024, timeoutMs: 15000 }), retryOptions);
+    try { return JSON.parse(text); } catch { throw invalid(); }
+  };
+  // Recheck the official quota before every catalog attempt, including retries.
+  const catalog = (path, params) => retryCloudOperation(async () => {
+    requireCloudDownloadQuota(await quota(), [[path.slice(1), 1]], now());
+    return fetchCloudText(path, params, options);
+  }, retryOptions);
+  requireCloudDownloadQuota(await quota(), undefined, now());
+  const csv = await catalog('/catalog/price_history_bulk', { type: 'set' });
+  const rebrickable = await catalog('/catalog/id_list', { type: 'Set', id_type: 'rebrickable_id' });
+  const setNumbers = await catalog('/catalog/id_list', { type: 'Set', id_type: 'set_number' });
   let snapshot;
   try { snapshot = buildCloudSnapshot({ csv, rebrickable: JSON.parse(rebrickable), setNumbers: JSON.parse(setNumbers), fetchedAt }); }
   catch (error) { if (error instanceof CloudProviderError) throw error; throw invalid(); }
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  for (const [index, content] of [csv, rebrickable, setNumbers].entries()) await atomicFile(join(directory, files[index]), content);
-  await atomicFile(join(directory, 'metadata.json'), JSON.stringify({ schemaVersion: 1, date, fetchedAt }));
-  return { snapshot, cacheHit: false };
+  // Write a complete new generation first. Only the final atomic metadata switch
+  // exposes it, so an interrupted repair never mixes partially replaced files.
+  const generation = randomBytes(8).toString('hex'), destination = join(directory, generation);
+  await mkdir(destination, { recursive: true, mode: 0o700 });
+  for (const [index, content] of [csv, rebrickable, setNumbers].entries()) await atomicFile(join(destination, files[index]), content);
+  await atomicFile(join(directory, 'metadata.json'), JSON.stringify({ schemaVersion: 2, date, fetchedAt, generation }));
+  return { snapshot, cacheHit: false, cacheRecovered };
 }

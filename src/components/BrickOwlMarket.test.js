@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import BrickOwlMarket, { validateBrickOwlResponse } from './BrickOwlMarket';
+import BrickOwlMarket, { validateBrickOwlResponse, validateBrickOwlOperations, brickOwlOperationState } from './BrickOwlMarket';
 
 const NOW = Date.parse('2026-07-02T12:00:00Z');
 const originalFetch = global.fetch;
@@ -282,4 +282,94 @@ test('storage-protected new registration has a specific message while existing p
   render(<BrickOwlMarket {...props} />); await flush();
   expect(screen.getByRole('alert')).toHaveTextContent('새 제품 등록을 보류');
   expect(screen.getByRole('alert')).toHaveTextContent('기존 제품의 가격 갱신은 계속됩니다');
+});
+function operationFixture(overrides = {}) {
+  return { state: 'succeeded', lastAttemptAt: new Date(NOW - 60000).toISOString(), lastSuccessAt: new Date(NOW - 30000).toISOString(),
+    lastErrorAt: null, lastErrorCode: null, consecutiveFailures: 0, nextRetryAt: null, ...overrides };
+}
+function operationsFixture(collector = {}, maintenance = {}) {
+  return { collector: operationFixture(collector), maintenance: operationFixture(maintenance) };
+}
+
+test('collection and maintenance show their own successful runs without implying a new product price', async () => {
+  const operations = operationsFixture({}, { state: 'retrying', lastAttemptAt: new Date(NOW - 10000).toISOString(),
+    lastErrorAt: new Date(NOW - 5000).toISOString(), lastErrorCode: 'DB_TIMEOUT', consecutiveFailures: 2, nextRetryAt: new Date(NOW + 60000).toISOString() });
+  global.fetch.mockResolvedValue(response(fixture({ operations })));
+  render(<BrickOwlMarket {...props} />); await flush();
+  const collection = screen.getByRole('region', { name: '자동 수집 실행' }), maintenance = screen.getByRole('region', { name: 'DB 이력 정리' });
+  expect(collection).toHaveTextContent('정상'); expect(collection).toHaveTextContent('마지막 성공:');
+  expect(maintenance).toHaveTextContent('재시도 대기'); expect(maintenance).toHaveTextContent('오류 코드: DB_TIMEOUT');
+  expect(maintenance).toHaveTextContent('연속 실패: 2'); expect(maintenance).toHaveTextContent('다음 재시도 예정:');
+  expect(screen.getByRole('group', { name: '6개월 판매가격 평균' })).toHaveTextContent('£100.00');
+  expect(screen.queryByText(/갱신 기한이 지났거나 재확인에 실패한 저장값/)).not.toBeInTheDocument();
+  expect(screen.getByText(/수집 실행 성공 시각과 개별 제품의 가격 저장 시각은 다릅니다/)).toBeInTheDocument();
+});
+
+test('operation health refreshes each visible minute independently of the fresh price TTL and shows recovery', async () => {
+  const failed = operationsFixture({ state: 'retrying', lastErrorAt: new Date(NOW - 1000).toISOString(), lastErrorCode: 'UPSTREAM_UNAVAILABLE',
+    consecutiveFailures: 1, nextRetryAt: new Date(NOW + 10000).toISOString() });
+  const recovered = operationsFixture({ lastAttemptAt: new Date(NOW + 30000).toISOString(), lastSuccessAt: new Date(NOW + 40000).toISOString(),
+    lastErrorAt: failed.collector.lastErrorAt, lastErrorCode: failed.collector.lastErrorCode });
+  global.fetch.mockResolvedValueOnce(response(fixture({ operations: failed })))
+    .mockResolvedValueOnce(response({ schemaVersion: 1, provider: 'brickowl', ok: true, operations: recovered }));
+  render(<BrickOwlMarket {...props} />); await flush();
+  expect(within(screen.getByRole('region', { name: '자동 수집 실행' })).getByRole('status')).toHaveTextContent('재시도 대기');
+  await act(async () => jest.advanceTimersByTime(60000)); await flush();
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(global.fetch.mock.calls[1][0]).toBe('https://market.example.test/v1/brickowl/health');
+  const collection = screen.getByRole('region', { name: '자동 수집 실행' });
+  expect(within(collection).getByRole('status')).toHaveTextContent('정상');
+  expect(collection).toHaveTextContent('최근 오류 (해결됨)'); expect(collection).toHaveTextContent('연속 실패: 0');
+  expect(screen.getByRole('group', { name: '6개월 판매가격 평균' })).toHaveTextContent('£100.00');
+});
+
+test('a failed operations refresh retains real price and last-known status and retries without exposing its exception', async () => {
+  global.fetch.mockResolvedValueOnce(response(fixture({ operations: operationsFixture() }))).mockRejectedValueOnce(new Error('private upstream token'))
+    .mockResolvedValueOnce(response({ schemaVersion: 1, provider: 'brickowl', ok: true, operations: operationsFixture() }));
+  render(<BrickOwlMarket {...props} />); await flush();
+  await act(async () => jest.advanceTimersByTime(60000)); await flush();
+  expect(screen.getByText(/수집·정리 상태 확인에 연결하지 못했습니다/)).toBeInTheDocument();
+  expect(screen.queryByText(/private upstream token/)).not.toBeInTheDocument();
+  expect(screen.getByRole('group', { name: '6개월 판매가격 평균' })).toHaveTextContent('£100.00');
+  expect(screen.queryByText(/갱신 기한이 지났거나 재확인에 실패한 저장값/)).not.toBeInTheDocument();
+  await act(async () => jest.advanceTimersByTime(60000)); await flush();
+  expect(global.fetch).toHaveBeenCalledTimes(3);
+  expect(screen.queryByText(/수집·정리 상태 확인에 연결하지 못했습니다/)).not.toBeInTheDocument();
+});
+
+test('operation polling pauses while hidden and cleans up its in-flight request on a server change', async () => {
+  let resolveHealth;
+  global.fetch.mockResolvedValueOnce(response(fixture({ operations: operationsFixture() })))
+    .mockImplementationOnce(() => new Promise(resolve => { resolveHealth = resolve; }))
+    .mockResolvedValueOnce(response(fixture()));
+  const view = render(<BrickOwlMarket {...props} />); await flush();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+  await act(async () => jest.advanceTimersByTime(60000)); await flush(); expect(global.fetch).toHaveBeenCalledTimes(1);
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(global.fetch.mock.calls[1][0]).toContain('/health'); const signal = global.fetch.mock.calls[1][1].signal;
+  view.rerender(<BrickOwlMarket {...props} server="https://different.example.test" />); await flush(); expect(signal.aborted).toBe(true);
+  await act(async () => resolveHealth(response({ schemaVersion: 1, provider: 'brickowl', ok: true,
+    operations: operationsFixture({ state: 'failed', lastErrorAt: new Date(NOW).toISOString(), lastErrorCode: 'PROVIDER_AUTH', consecutiveFailures: 3 }) })));
+  expect(screen.queryByRole('region', { name: '자동 수집 실행' })).not.toBeInTheDocument();
+});
+
+test('interrupted or silent runs become stalled while deliberate quota waits and configuration errors remain distinct', () => {
+  expect(brickOwlOperationState(operationFixture({ state: 'running', lastAttemptAt: new Date(NOW - 26 * 60000).toISOString() }), NOW)).toBe('stalled');
+  expect(brickOwlOperationState(operationFixture({ lastAttemptAt: new Date(NOW - 121 * 60000).toISOString() }), NOW)).toBe('stalled');
+  expect(brickOwlOperationState(operationFixture({ state: 'retrying', lastAttemptAt: new Date(NOW - 3 * 3600000).toISOString(), nextRetryAt: new Date(NOW + 3600000).toISOString() }), NOW)).toBe('retrying');
+  expect(brickOwlOperationState(operationFixture({ state: 'needs-action', lastAttemptAt: new Date(NOW - 3 * 3600000).toISOString() }), NOW)).toBe('needs-action');
+});
+
+test('operation metadata rejects unsafe errors, unknown fields and invalid times but remains optional', () => {
+  expect(validateBrickOwlOperations(operationsFixture(), NOW)).toBe(true);
+  expect(() => validateBrickOwlResponse(fixture(), { setNum: '10294-1', condition: 'new' }, NOW)).not.toThrow();
+  for (const mutate of [value => value.collector.token = 'private', value => value.collector.state = 'pretend-success',
+    value => value.collector.lastErrorCode = 'PRIVATE_TOKEN', value => value.collector.lastErrorAt = new Date(NOW).toISOString(),
+    value => value.collector.lastAttemptAt = new Date(NOW + 61000).toISOString(), value => value.collector.consecutiveFailures = -1,
+    value => value.maintenance = null, value => value.collector.nextRetryAt = 'soon']) {
+    const operations = operationsFixture(); mutate(operations);
+    expect(validateBrickOwlOperations(operations, NOW)).toBe(false);
+    expect(() => validateBrickOwlResponse(fixture({ operations }), { setNum: '10294-1', condition: 'new' }, NOW)).toThrow('INVALID_RESPONSE');
+  }
 });

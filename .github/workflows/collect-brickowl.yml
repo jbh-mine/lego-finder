@@ -31,8 +31,10 @@ jobs:
         id: catalog
         with:
           path: server/market-api/.collector-cache
-          key: brickowl-set-data-v1-${{ steps.day.outputs.utc }}
+          key: brickowl-set-data-v2-${{ steps.day.outputs.utc }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: brickowl-set-data-v2-${{ steps.day.outputs.utc }}-
       - name: Collect all due searched products
+        id: collect
         working-directory: server/market-api
         env:
           BRICKOWL_API_KEY: ${{ secrets.BRICKOWL_API_KEY }}
@@ -42,11 +44,11 @@ jobs:
           BRICKOWL_CLOUD_MAX_SECONDS: '1200'
         run: node brickowl-cloud-collector.mjs
       - name: Save public catalog cache
-        if: always() && steps.catalog.outputs.cache-hit != 'true' && hashFiles('server/market-api/.collector-cache/**/metadata.json') != ''
+        if: always() && steps.collect.outputs.cache-written == 'true' && hashFiles('server/market-api/.collector-cache/**/metadata.json') != ''
         uses: actions/cache/save@v4
         with:
           path: server/market-api/.collector-cache
-          key: brickowl-set-data-v1-${{ steps.day.outputs.utc }}
+          key: brickowl-set-data-v2-${{ steps.day.outputs.utc }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   weekly-status:
     # Record genuine operating status weekly, so scheduled collection does not

@@ -28,12 +28,36 @@ function validMetrics(value) {
   }
   return true;
 }
+const OPERATION_STATES = new Set(['idle', 'running', 'succeeded', 'retrying', 'failed', 'needs-action', 'stalled']);
+const OPERATION_ERRORS = new Set(['NOT_FOUND', 'AMBIGUOUS_SET', 'PROVIDER_AUTH', 'UPSTREAM_INVALID', 'UPSTREAM_UNAVAILABLE', 'UPSTREAM_RATE_LIMITED',
+  'UPSTREAM_SCOPE_MISMATCH', 'COLLECTION_STOPPED', 'CACHE_INVALID', 'NOT_CONFIGURED', 'INVALID_CONFIGURATION', 'BRIDGE_UNAVAILABLE', 'BRIDGE_INVALID',
+  'UNAUTHORIZED', 'LEASE_EXPIRED', 'QUOTA_EXCEEDED', 'RATE_LIMITED', 'RETRY_EXHAUSTED', 'DB_TRANSIENT', 'DB_TIMEOUT', 'DB_PERMISSION', 'DB_CAPACITY', 'DB_ERROR', 'MAINTENANCE_FAILED']);
+const OPERATION_FIELDS = ['state', 'lastAttemptAt', 'lastSuccessAt', 'lastErrorAt', 'lastErrorCode', 'consecutiveFailures', 'nextRetryAt'];
+function validOperations(value, now) {
+  if (!fields(value, ['collector', 'maintenance'])) return false;
+  return ['collector', 'maintenance'].every(name => {
+    const row = value[name];
+    return fields(row, OPERATION_FIELDS) && OPERATION_STATES.has(row.state) &&
+      ['lastAttemptAt', 'lastSuccessAt', 'lastErrorAt'].every(key => row[key] === null || (timestamp(row[key]) && Date.parse(row[key]) <= now + 60000)) &&
+      (row.nextRetryAt === null || timestamp(row.nextRetryAt)) && count(row.consecutiveFailures) &&
+      (row.lastErrorCode === null || OPERATION_ERRORS.has(row.lastErrorCode)) && (row.lastErrorCode === null) === (row.lastErrorAt === null) &&
+      (row.state !== 'succeeded' || row.consecutiveFailures === 0);
+  });
+}
 function validateWorker(action, body, now) {
   let valid;
   if (action === 'heartbeat') valid =
     (fields(body, ['providerConfigured']) || fields(body, ['providerConfigured', 'mode']) && ['pc', 'github-actions'].includes(body.mode)) &&
     typeof body.providerConfigured === 'boolean';
-  else if (action === 'claim' || action === 'claim_batch') valid = fields(body, []);
+  else if (action === 'operation') {
+    const common = typeof body.runId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(body.runId) && body.name === 'collector' &&
+      Number.isInteger(body.attempt) && body.attempt >= 1 && body.attempt <= 3;
+    if (body.event === 'start' || body.event === 'success') valid = common && fields(body, ['name', 'event', 'runId', 'attempt']);
+    else if (body.event === 'failure') valid = common && fields(body, ['name', 'event', 'runId', 'attempt', 'errorCode', 'retryAt']) &&
+      OPERATION_ERRORS.has(body.errorCode) && (body.retryAt === null || timestamp(body.retryAt));
+    else valid = false;
+  }
+  else if (action === 'claim' || action === 'claim_batch' || action === 'maintain') valid = fields(body, []);
   else if (action === 'publish_batch') {
     valid = fields(body, ['items']) && Array.isArray(body.items) && body.items.length > 0 && body.items.length <= 100;
     if (valid) {
@@ -186,7 +210,7 @@ export function createOwlHandler({ rpc, now = Date.now, allowedOrigin = ORIGIN, 
         return send(204, null);
       }
       const url = new URL(request.url), path = pathOf(url.pathname);
-      const collector = /^\/v1\/brickowl\/collector\/(heartbeat|claim|publish|failure|claim-batch|publish-batch)$/.exec(path);
+      const collector = /^\/v1\/brickowl\/collector\/(heartbeat|claim|publish|failure|claim-batch|publish-batch|operation|maintain)$/.exec(path);
       const market = /^\/v1\/brickowl\/market\/([^/]+)$/.exec(path);
       const method = collector ? 'POST' : path === '/v1/brickowl/health' || market ? 'GET' : null;
       if (!method) fail(404, 'NOT_FOUND');
@@ -216,6 +240,8 @@ export function createOwlHandler({ rpc, now = Date.now, allowedOrigin = ORIGIN, 
       if (result.httpStatus < 300 && (!validateBatchResult(action, result.body, payload) ||
           (Object.hasOwn(result.body, 'collection') && !validCollection(result.body.collection)) ||
           (Object.hasOwn(result.body, 'capacity') && !validCapacity(result.body.capacity)) ||
+          (Object.hasOwn(result.body, 'operations') && !validOperations(result.body.operations, now())) ||
+          (['operation', 'maintain'].includes(action) && result.body.ok !== true) ||
           (Object.hasOwn(result.body, 'monthlyHistory') && !validMonthlyHistory(result.body.monthlyHistory, result.body, now())) ||
           (result.body.collector && Object.hasOwn(result.body.collector, 'mode') && !['pc', 'github-actions'].includes(result.body.collector.mode)))) fail(503, 'STORAGE_UNAVAILABLE', 30);
       return send(result.httpStatus, result.body);

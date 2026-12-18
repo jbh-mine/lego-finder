@@ -280,3 +280,56 @@ test('monthly evidence and capacity metadata remain optional for existing client
   assert.equal(result.response.status, 200); assert.deepEqual(result.body, body);
   const previous = await setup().request('/v1/brickowl/health'); assert.equal(previous.response.status, 200);
 });
+function operationalState(overrides = {}) {
+  return { state: 'succeeded', lastAttemptAt: new Date(NOW - 60000).toISOString(), lastSuccessAt: new Date(NOW - 30000).toISOString(),
+    lastErrorAt: null, lastErrorCode: null, consecutiveFailures: 0, nextRetryAt: null, ...overrides };
+}
+const operationalBody = () => ({ collector: operationalState(), maintenance: operationalState() });
+
+test('operation lifecycle authenticates the existing collector token and forwards exact safe events', async () => {
+  const calls = [], app = setup({ rpc: async (...args) => { calls.push(args); return { httpStatus: 200, body: { ok: true } }; } });
+  const common = { name: 'collector', runId: 'github-123_1', attempt: 1 };
+  assert.equal((await app.request('/v1/brickowl/collector/operation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...common, event: 'start' }) })).response.status, 401);
+  for (const body of [{ ...common, event: 'start' }, { ...common, event: 'success' },
+    { ...common, event: 'failure', errorCode: 'UPSTREAM_UNAVAILABLE', retryAt: new Date(NOW + 1000).toISOString() }]) {
+    const result = await app.request('/v1/brickowl/collector/operation', post(body)); assert.equal(result.response.status, 200);
+    assert.deepEqual(calls.at(-1), ['operation', body, createHash('sha256').update(TOKEN).digest('hex')]);
+  }
+});
+
+test('invalid lifecycle events cannot fabricate maintenance success or pass raw errors', async () => {
+  const calls = [], app = setup({ rpc: async (...args) => { calls.push(args); return { httpStatus: 200, body: { ok: true } }; } });
+  const good = { name: 'collector', event: 'start', runId: 'github-123_1', attempt: 1 };
+  for (const body of [{ ...good, name: 'maintenance' }, { ...good, runId: 'x'.repeat(81) }, { ...good, runId: 'unsafe/query' },
+    { ...good, attempt: 0 }, { ...good, attempt: 4 }, { ...good, attempt: '1' }, { ...good, event: 'reset' },
+    { ...good, event: 'failure', errorCode: TOKEN, retryAt: null }, { ...good, event: 'failure', errorCode: 'DB_ERROR', retryAt: 'later' },
+    { ...good, event: 'failure', errorCode: 'DB_TIMEOUT', retryAt: null, stack: TOKEN }, { ...good, token: TOKEN }]) {
+    assert.equal((await app.request('/v1/brickowl/collector/operation', post(body))).response.status, 400);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('maintenance is an authenticated execution request and reports its real state separately from the acknowledgment', async () => {
+  const calls = [], operations = operationalBody(); operations.maintenance = operationalState({ state: 'retrying', lastErrorAt: new Date(NOW).toISOString(), lastErrorCode: 'DB_TIMEOUT', consecutiveFailures: 1, nextRetryAt: new Date(NOW + 60000).toISOString() });
+  const app = setup({ rpc: async (...args) => { calls.push(args); return { httpStatus: 200, body: { ok: true, operations } }; } });
+  assert.equal((await app.request('/v1/brickowl/collector/maintain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).response.status, 401);
+  const result = await app.request('/v1/brickowl/collector/maintain', post({}));
+  assert.equal(result.response.status, 200); assert.equal(result.body.operations.maintenance.state, 'retrying');
+  assert.equal(calls[0][0], 'maintain'); assert.equal(calls[0][2], createHash('sha256').update(TOKEN).digest('hex'));
+  assert.equal((await app.request('/v1/brickowl/collector/maintain', post({ success: true }))).response.status, 400);
+});
+
+test('operation states are optional for old responses but strict whenever returned by health or market', async () => {
+  for (const path of ['/v1/brickowl/health', '/v1/brickowl/market/10294-1']) {
+    const operations = operationalBody(), app = setup({ rpc: async () => ({ httpStatus: 200, body: { operations } }) });
+    assert.equal((await app.request(path)).response.status, 200);
+    for (const change of [value => value.collector.state = 'fake-success', value => value.collector.errorMessage = TOKEN,
+      value => value.collector.lastErrorCode = 'PRIVATE_TOKEN', value => value.collector.lastErrorAt = new Date(NOW).toISOString(),
+      value => value.maintenance.consecutiveFailures = -1, value => value.maintenance.nextRetryAt = 'soon',
+      value => value.collector.lastAttemptAt = new Date(NOW + 61000).toISOString(), value => value.maintenance = null]) {
+      const invalid = operationalBody(); change(invalid);
+      const result = await setup({ rpc: async () => ({ httpStatus: 200, body: { operations: invalid } }) }).request(path);
+      assert.equal(result.response.status, 503); assert.equal(JSON.stringify(result.body).includes(TOKEN), false);
+    }
+  }
+});

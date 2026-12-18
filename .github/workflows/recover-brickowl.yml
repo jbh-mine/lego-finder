@@ -1,0 +1,36 @@
+name: Recover Brick Owl collection
+
+on:
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brickowl-cloud-watchdog
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    if: github.repository == 'jbh-mine/lego-finder' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check and recover collection on the default branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RECOVERY_BRANCH: ${{ github.event.repository.default_branch }}
+          LEGO_RECOVERY_PAUSED: ${{ vars.LEGO_RECOVERY_PAUSED }}
+          LEGO_SUPABASE_API_URL: ${{ vars.MARKET_API_URL || 'https://lkiyqjjihattcoykgpnn.supabase.co/functions/v1/lego-market-api' }}
+        run: node server/market-api/brickowl-watchdog.mjs

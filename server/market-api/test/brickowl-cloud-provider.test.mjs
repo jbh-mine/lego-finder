@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildCloudSnapshot, parsePriceCsv, reverseIdList, requireCloudDownloadQuota, fetchCloudText, loadDailyCloudSnapshot } from '../brickowl-cloud-provider.mjs';
@@ -49,10 +49,10 @@ test('whole ID lists preserve exact variants and prefer primary mapping without 
   assert.throws(() => reverseIdList({ boids: [] }), has('UPSTREAM_INVALID')); assert.throws(() => reverseIdList({ boids: { '925240': '10294-1' } }), has('UPSTREAM_INVALID'));
 });
 test('quota guard requires real remaining capacity for one bulk and both mappings', () => {
-  assert.equal(requireCloudDownloadQuota(quota()).resetTime, 1797638400);
-  const full = quota(); full.methods[0].usage = 6; assert.throws(() => requireCloudDownloadQuota(full), has('UPSTREAM_RATE_LIMITED'));
-  const oneMapping = quota(); oneMapping.methods[1].usage = 99; assert.throws(() => requireCloudDownloadQuota(oneMapping), has('UPSTREAM_RATE_LIMITED'));
-  for (const bad of [{}, { reset_time: 1, methods: [] }, { reset_time: 1, methods: [...quota().methods, quota().methods[0]] }]) assert.throws(() => requireCloudDownloadQuota(bad), has('UPSTREAM_INVALID'));
+  assert.equal(requireCloudDownloadQuota(quota(),undefined,day).resetTime, 1797638400);
+  const full = quota(); full.methods[0].usage = 6; assert.throws(() => requireCloudDownloadQuota(full,undefined,day), has('UPSTREAM_RATE_LIMITED'));
+  const oneMapping = quota(); oneMapping.methods[1].usage = 99; assert.throws(() => requireCloudDownloadQuota(oneMapping,undefined,day), has('UPSTREAM_RATE_LIMITED'));
+  for (const bad of [{}, { reset_time: 1, methods: [] }, { reset_time: 1, methods: [...quota().methods, quota().methods[0]] }]) assert.throws(() => requireCloudDownloadQuota(bad,undefined,day), has('UPSTREAM_INVALID'));
 });
 test('fixed-origin bulk fetch authenticates only in headers and bounds HTTP errors and bytes', async () => {
   const calls = [];
@@ -76,11 +76,14 @@ test('daily public cache fetches one bulk plus two ID lists, then makes zero pro
     return u.pathname.endsWith('/quota') ? Response.json(quota()) : u.pathname.endsWith('/price_history_bulk') ? new Response(csv()) : Response.json(u.searchParams.get('id_type') === 'set_number' ? mapping() : { boids: {} }); };
   try {
     const first = await loadDailyCloudSnapshot({ apiKey, cacheDir, transport, now: () => day });
-    assert.equal(first.cacheHit, false); assert.equal(calls.length, 4); assert.equal(first.snapshot.rowCount, 1);
+    assert.equal(first.cacheHit, false); assert.equal(calls.length, 7); assert.equal(first.snapshot.rowCount, 1);
     const second = await loadDailyCloudSnapshot({ apiKey, cacheDir, transport: async () => { throw new Error('must not call'); }, now: () => day + 3600000 });
     assert.equal(second.cacheHit, true); assert.equal(second.snapshot.fetchedAt, first.snapshot.fetchedAt);
-    await writeFile(join(cacheDir, '2026-12-18', 'ids-set-number.json'), '{}');
-    await assert.rejects(loadDailyCloudSnapshot({ apiKey, cacheDir, transport, now: () => day }), has('CACHE_INVALID')); assert.equal(calls.length, 4);
+    const metadata=JSON.parse(await readFile(join(cacheDir,'2026-12-18','metadata.json'),'utf8'));
+    await writeFile(join(cacheDir, '2026-12-18', metadata.generation, 'ids-set-number.json'), '{}');
+    const repaired=await loadDailyCloudSnapshot({apiKey,cacheDir,transport,now:()=>day});assert.equal(repaired.cacheHit,false);assert.equal(repaired.cacheRecovered,true);assert.equal(calls.length,14);
+    assert.notEqual(JSON.parse(await readFile(join(cacheDir,'2026-12-18','metadata.json'),'utf8')).generation,metadata.generation);
+    const healthy=await loadDailyCloudSnapshot({apiKey,cacheDir,transport:()=>{throw Error('No new request');},now:()=>day});assert.equal(healthy.cacheHit,true);
   } finally { await rm(cacheDir, { recursive: true, force: true }); }
 });
 test('exhausted provider quota prevents all catalog download calls', async () => {
@@ -89,4 +92,26 @@ test('exhausted provider quota prevents all catalog download calls', async () =>
     await assert.rejects(loadDailyCloudSnapshot({ apiKey, cacheDir, now: () => day, transport: async url => { calls.push(url); const data = quota(); data.methods[0].usage = 6; return Response.json(data); } }), has('UPSTREAM_RATE_LIMITED'));
     assert.equal(calls.length, 1);
   } finally { await rm(cacheDir, { recursive: true, force: true }); }
+});
+
+test('bulk retries recheck official quota and stop before consuming an exhausted daily allowance',async()=>{
+ const cacheDir=await mkdtemp(join(tmpdir(),'lego-owl-quota-retry-'));let clock=day,used=5,bulkCalls=0;
+ try{await assert.rejects(loadDailyCloudSnapshot({apiKey,cacheDir,now:()=>clock,wait:async ms=>{clock+=ms;},transport:async url=>{const u=new URL(url);if(u.pathname.endsWith('/quota')){const q=quota();q.methods[0].usage=used;return Response.json(q);}if(u.pathname.endsWith('/price_history_bulk')){bulkCalls++;used++;return new Response('private',{status:503});}throw Error('Mapping must not be called');}}),has('UPSTREAM_RATE_LIMITED'));assert.equal(bulkCalls,1);assert.equal(used,6);}finally{await rm(cacheDir,{recursive:true,force:true});}
+});
+test('transient catalog failures recover without re-downloading completed catalog resources',async()=>{
+ const cacheDir=await mkdtemp(join(tmpdir(),'lego-owl-upstream-retry-'));let clock=day,bulkCalls=0;const waits=[];
+ try{const result=await loadDailyCloudSnapshot({apiKey,cacheDir,now:()=>clock,wait:async ms=>{waits.push(ms);clock+=ms;},transport:async url=>{const u=new URL(url);if(u.pathname.endsWith('/quota'))return Response.json(quota());if(u.pathname.endsWith('/price_history_bulk'))return ++bulkCalls===1?new Response('private',{status:429,headers:{'retry-after':'3'}}):new Response(csv());return Response.json(u.searchParams.get('id_type')==='set_number'?mapping():{boids:{}});}});assert.equal(result.snapshot.rowCount,1);assert.equal(bulkCalls,2);assert.deepEqual(waits,[3000]);}finally{await rm(cacheDir,{recursive:true,force:true});}
+});
+test('partial network body errors are safe transient failures',async()=>{
+ await assert.rejects(fetchCloudText('/catalog/id_list',{}, {apiKey,transport:async()=>new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('partial'));c.error(new Error(apiKey));}}))}),has('UPSTREAM_UNAVAILABLE'));
+});
+
+test('quota reset times cannot create out-of-range dates or unbounded retry timestamps',()=>{
+ for(const reset of [Number.MAX_SAFE_INTEGER,Math.floor((day+27*3600000)/1000),Math.floor((day-3600000)/1000)]){const q=quota();q.reset_time=reset;assert.throws(()=>requireCloudDownloadQuota(q,undefined,day),has('UPSTREAM_INVALID'));}
+ const limit=quota();limit.reset_time=Math.floor((day+26*3600000)/1000);limit.methods[0].usage=6;assert.throws(()=>requireCloudDownloadQuota(limit,undefined,day),e=>e.code==='UPSTREAM_RATE_LIMITED'&&e.retryAfterMs===26*3600000);
+});
+
+
+test('an invalid upstream Retry-After fails closed without a transient retry code',async()=>{
+ await assert.rejects(fetchCloudText('/catalog/id_list',{}, {apiKey,transport:async()=>new Response('private',{status:429,headers:{'retry-after':'999999999999999999999'}})}),has('UPSTREAM_INVALID'));
 });
