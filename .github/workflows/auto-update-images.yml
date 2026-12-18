@@ -82,6 +82,7 @@ jobs:
         if: steps.diff.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
           CI: false
+          REACT_APP_MARKET_API_URL: ${{ vars.MARKET_API_URL }}
         run: npm run build
 
       - name: Deploy to GitHub Pages
