@@ -48,8 +48,7 @@ jobs:
         run: |
           report=public/data/content-updates.json
           test -s "$report"
-          if [[ "$CHANGED" != true ]] && curl -fsS --max-time 20 --max-filesize 65536 \
-            "https://jbh-mine.github.io/lego-finder/data/content-updates.json?run=$GITHUB_RUN_ID" | cmp -s "$report" -; then
+          if [[ "$CHANGED" != true ]] && node scripts/verify-content-publication.cjs; then
             echo "needed=false" >> "$GITHUB_OUTPUT"
           else
             echo "needed=true" >> "$GITHUB_OUTPUT"
@@ -94,6 +93,10 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./build
           publish_branch: gh-pages
+      - name: Verify live catalog and funding after Pages deployment
+        if: steps.publish.outputs.needed == 'true'
+        timeout-minutes: 7
+        run: node scripts/verify-content-publication.cjs --wait
       - name: Report incomplete collection after publishing healthy data
         if: steps.refresh.outcome == 'failure'
         run: exit 1

@@ -10,7 +10,7 @@ GitHub Pages에서 동작하는 레고 세트 검색 및 컬렉션 관리 웹앱
 
 ## 신제품과 펀딩 자동 갱신
 
-[GitHub Actions](https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml)가 한국 시간 매일 16시 32분에 신제품과 펀딩을 수집합니다. 22시 32분, 다음 날 04시 32분과 10시 32분에도 누락이나 실패를 점검합니다. 예약이 지연되면 해당 일일 구간의 첫 실행에서 원본별로 수집합니다. 수동 갱신은 다음 예약을 건너뛰지 않습니다. 오류가 발생하면 정상 자료를 유지하고 일시 오류는 총 3회까지 시도합니다. 이후에는 최소 6시간과 제공자의 대기 시간을 지킵니다. 배포가 누락되면 다음 점검에서 [공개 상태 파일](https://jbh-mine.github.io/lego-finder/data/content-updates.json)을 대조해 다시 배포합니다.
+[GitHub Actions](https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml)가 한국 시간 매일 16시 32분에 신제품과 펀딩을 수집합니다. 22시 32분, 다음 날 04시 32분과 10시 32분에도 누락이나 실패를 점검합니다. 예약이 지연되면 해당 일일 구간의 첫 실행에서 원본별로 수집합니다. 수동 갱신은 다음 예약을 건너뛰지 않습니다. 오류가 발생하면 정상 자료를 유지하고 일시 오류는 총 3회까지 시도합니다. 이후에는 최소 6시간과 제공자의 대기 시간을 지킵니다. 배포 후에는 [공개 상태 파일](https://jbh-mine.github.io/lego-finder/data/content-updates.json), 카탈로그 원본 목록과 실제 페이지가 로드하는 펀딩 자료 버전·작품 ID·이미지 경로를 대조합니다. 최대 13회 확인 후에도 일치하지 않으면 실행을 실패로 표시하고 다음 점검에서 다시 비교해 배포합니다.
 
 - 신제품은 Rebrickable 공개 카탈로그의 연도별 세트입니다. 향후 연도도 표시하며, 세트 번호 순서는 실제 출시일 순서와 다릅니다.
 - 펀딩은 BrickLink Designer Program 공개 결선작과 사진을 수집합니다. 결선 발표, 펀딩 종료, 제품 출시는 별개이며 비공개 자료나 임의의 번호·가격은 추가하지 않습니다.
