@@ -5,7 +5,7 @@
  *  - JSON data: stale-while-revalidate
  */
 
-const VERSION = 'v0.6.6';
+const VERSION = 'v0.6.7';
 const STATIC_CACHE = 'lego-static-' + VERSION;
 const DATA_CACHE = 'lego-data-' + VERSION;
 const SHELL_CACHE = 'lego-shell-' + VERSION;
@@ -68,6 +68,16 @@ self.addEventListener('fetch', (event) => {
         )
       )
     );
+    return;
+  }
+
+  // Update metadata must describe the current deployment on the first read.
+  // Other versioned catalog data keeps its offline cache strategy.
+  if (/\/data\/(?:catalog\/manifest|content-updates)\.json$/.test(url.pathname)) {
+    event.respondWith(fetch(req).then(res => {
+      if (res && res.ok) { const copy = res.clone(); event.waitUntil(caches.open(DATA_CACHE).then(cache => cache.put(req, copy))); }
+      return res;
+    }).catch(() => caches.match(req).then(cached => cached || Response.error())));
     return;
   }
 
