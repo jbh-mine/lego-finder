@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 const BASE = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+const ACTIONS = 'https://github.com/jbh-mine/lego-finder/actions';
 const STATES = new Set(['idle', 'succeeded', 'failed', 'needs-action']);
 const ERRORS = new Set(['SOURCE_UNAVAILABLE', 'SOURCE_BLOCKED', 'SOURCE_INVALID', 'TIMEOUT', 'UPDATE_FAILED']);
 const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) && Number.isFinite(Date.parse(value));
@@ -14,8 +15,8 @@ export function validContentUpdates(data, now = Date.now()) {
     });
 }
 const copy = {
-  ko: { title: '목록 자동 업데이트', catalog: '신제품·카탈로그', funding: '펀딩 발표·사진', policy: '매일 자료를 갱신하고 6시간마다 갱신 필요 여부와 실패를 다시 확인합니다. 원본 확인에 실패하면 마지막 정상 자료를 유지합니다.', lastSuccess: '마지막 성공', dataUpdated: '자료 버전', lastError: '최근 오류', resolved: '최근 오류 (해결됨)', nextRetry: '재시도 가능 시각', none: '기록 없음', items: '개', refresh: '상태 다시 확인', actions: '예약 실행 기록', unavailable: '업데이트 상태를 확인할 수 없습니다. 기존 자료를 표시하며 자동으로 다시 확인합니다.', stale: '갱신 지연', states: { idle: '첫 갱신 대기', succeeded: '정상', failed: '갱신 실패 · 자동 재시도 대기', 'needs-action': '원본 확인 필요' } },
-  en: { title: 'Automatic list updates', catalog: 'New products and catalog', funding: 'Funding announcements and photos', policy: 'Data is refreshed daily. Checks every six hours retry failures while retaining the last valid snapshot.', lastSuccess: 'Last success', dataUpdated: 'Data version', lastError: 'Last error', resolved: 'Last error (resolved)', nextRetry: 'Eligible to retry after', none: 'No record', items: 'items', refresh: 'Check status', actions: 'Scheduled run history', unavailable: 'Update status is unavailable. Showing saved data and checking again automatically.', stale: 'Update overdue', states: { idle: 'Awaiting first refresh', succeeded: 'Healthy', failed: 'Update failed; awaiting automatic retry', 'needs-action': 'Source needs attention' } },
+  ko: { title: '목록 자동 업데이트', catalog: '신제품·카탈로그', funding: '펀딩 발표·사진', policy: '매일 자료를 갱신하고 6시간마다 갱신 필요 여부와 실패를 다시 확인합니다. 원본 확인에 실패하면 마지막 정상 자료를 유지합니다.', lastSuccess: '마지막 성공', scheduled: '마지막 예약 수집 성공', details: '실행 상세', waiting: '예약 수집 성공 기록 없음', overdue: '예약 수집 지연', dataUpdated: '자료 버전', lastError: '최근 오류', resolved: '최근 오류 (해결됨)', nextRetry: '재시도 가능 시각', none: '기록 없음', items: '개', refresh: '상태 다시 확인', actions: '예약 실행 기록', unavailable: '업데이트 상태를 확인할 수 없습니다. 기존 자료를 표시하며 자동으로 다시 확인합니다.', stale: '갱신 지연', states: { idle: '첫 갱신 대기', succeeded: '정상', failed: '갱신 실패 · 자동 재시도 대기', 'needs-action': '원본 확인 필요' } },
+  en: { title: 'Automatic list updates', catalog: 'New products and catalog', funding: 'Funding announcements and photos', policy: 'Data is refreshed daily. Checks every six hours retry failures while retaining the last valid snapshot.', lastSuccess: 'Last success', scheduled: 'Last scheduled collection', details: 'Run details', waiting: 'No successful scheduled collection recorded', overdue: 'Scheduled collection overdue', dataUpdated: 'Data version', lastError: 'Last error', resolved: 'Last error (resolved)', nextRetry: 'Eligible to retry after', none: 'No record', items: 'items', refresh: 'Check status', actions: 'Scheduled run history', unavailable: 'Update status is unavailable. Showing saved data and checking again automatically.', stale: 'Update overdue', states: { idle: 'Awaiting first refresh', succeeded: 'Healthy', failed: 'Update failed; awaiting automatic retry', 'needs-action': 'Source needs attention' } },
 };
 export default function ContentUpdateStatus({ sources = ['catalog', 'funding'], lang = 'ko' }) {
   const text = copy[lang] || copy.ko;
@@ -44,16 +45,26 @@ export default function ContentUpdateStatus({ sources = ['catalog', 'funding'], 
     {data && sources.filter(name => name === 'catalog' || name === 'funding').map(name => {
       const row = data.sources[name], stale = row.state === 'succeeded' && row.lastSuccessAt && Date.now() - Date.parse(row.lastSuccessAt) > 36 * 3600000;
       const resolved = row.lastErrorAt && row.lastSuccessAt && Date.parse(row.lastSuccessAt) >= Date.parse(row.lastErrorAt);
+      const scheduledAt = row.lastScheduledSuccessAt;
+      const scheduled = timestamp(scheduledAt) && Date.parse(scheduledAt) <= Date.parse(row.lastSuccessAt) &&
+        Date.parse(scheduledAt) <= Date.parse(data.checkedAt) && new Date(scheduledAt).toISOString().slice(0, 19) === scheduledAt.slice(0, 19);
+      const runId = row.lastScheduledRunId;
+      const hasRun = scheduled && typeof runId === 'string' && /^[1-9]\d{0,19}$/.test(runId);
       return <section key={name} aria-label={text[name]}>
         <strong>{text[name]}</strong> · <span role="status">{stale ? text.stale : text.states[row.state]}</span>
         {row.itemCount !== null && <span> · {row.itemCount.toLocaleString()} {text.items}</span>}
-        <p>{text.lastSuccess}: {time(row.lastSuccessAt)}<br />{text.dataUpdated}: {time(row.dataUpdatedAt)}</p>
+        <p>{text.lastSuccess}: {time(row.lastSuccessAt)}<br />
+          {scheduled ? <>{text.scheduled}: <time dateTime={scheduledAt}>{time(scheduledAt)}</time>
+            {Date.now() - Date.parse(scheduledAt) > 36 * 3600000 && <> · {text.overdue}</>}
+            {hasRun && <> · <a href={ACTIONS + '/runs/' + runId} target="_blank" rel="noopener noreferrer">{text.details}</a></>}
+          </> : text.waiting}<br />
+          {text.dataUpdated}: {time(row.dataUpdatedAt)}</p>
         {row.lastErrorCode && <p>{resolved ? text.resolved : text.lastError}: {time(row.lastErrorAt)} · {row.lastErrorCode}</p>}
         {row.nextRetryAt && <p>{text.nextRetry}: {time(row.nextRetryAt)}</p>}
       </section>;
     })}
     {failed && <p role="status">{text.unavailable}</p>}
     <button type="button" onClick={() => setRefresh(value => value + 1)}>{text.refresh}</button>{' · '}
-    <a href="https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml" target="_blank" rel="noopener noreferrer">{text.actions}</a>
+    <a href={ACTIONS + '/workflows/refresh-content.yml?query=event%3Aschedule'} target="_blank" rel="noopener noreferrer">{text.actions}</a>
   </section>;
 }

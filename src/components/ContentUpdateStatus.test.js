@@ -30,3 +30,29 @@ test('rejects raw errors and impossible status timestamps', () => {
   const bad = statusDocument(); bad.sources.funding.lastErrorCode = 'raw secret from provider'; expect(validContentUpdates(bad)).toBe(false);
   bad.sources.funding = { ...source, lastSuccessAt: '2099-01-01T00:00:00Z' }; expect(validContentUpdates(bad)).toBe(false);
 });
+
+test('distinguishes scheduled collections from later manual success and legacy records', async () => {
+  const data = statusDocument();
+  const scheduledAt = new Date(Date.parse(now) - 3600000).toISOString();
+  Object.assign(data.sources.catalog, { lastScheduledSuccessAt: scheduledAt, lastScheduledRunId: '50245429223' });
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => data }));
+  render(<ContentUpdateStatus />);
+  const catalog = within(await screen.findByRole('region', { name: '신제품·카탈로그' }));
+  expect(catalog.getByText(/마지막 예약 수집 성공/)).toHaveTextContent('마지막 성공');
+  expect(catalog.getByText(/KST/, { selector: 'time' })).toHaveAttribute('datetime', scheduledAt);
+  expect(catalog.getByRole('link', { name: '실행 상세' })).toHaveAttribute('href', 'https://github.com/jbh-mine/lego-finder/actions/runs/50245429223');
+  const funding = within(screen.getByRole('region', { name: '펀딩 발표·사진' }));
+  expect(funding.getByText(/예약 수집 성공 기록 없음/)).toBeInTheDocument();
+  expect(funding.queryByRole('link')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '예약 실행 기록' })).toHaveAttribute('href', 'https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml?query=event%3Aschedule');
+});
+test('never links malformed or inconsistent scheduled records and warns about overdue automation', async () => {
+  const data = statusDocument();
+  Object.assign(data.sources.catalog, { lastScheduledSuccessAt: new Date(Date.parse(now) - 48 * 3600000).toISOString(), lastScheduledRunId: '123/../../other' });
+  Object.assign(data.sources.funding, { lastScheduledSuccessAt: '2099-01-01T00:00:00Z', lastScheduledRunId: '123' });
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => data }));
+  render(<ContentUpdateStatus lang="en" />);
+  expect(await screen.findByText(/Scheduled collection overdue/)).toBeInTheDocument();
+  expect(screen.getByText(/No successful scheduled collection recorded/)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Run details' })).not.toBeInTheDocument();
+});

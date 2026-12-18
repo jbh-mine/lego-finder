@@ -8,16 +8,43 @@ const ROOT = path.resolve(__dirname, '..');
 const STATUS_PATH = 'public/data/content-updates.json';
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 const CHECK_MS = 6 * 60 * 60 * 1000;
+// 07:32 UTC = 16:32 KST. Use a fixed daily boundary so queue delays do
+// not push the next day's collection into the following six-hour slot.
+const DAILY_OFFSET_MS = (7 * 60 + 32) * 60000;
+const validRunId = value => typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value);
+function scheduledRunId(env) {
+  if (env.GITHUB_EVENT_NAME !== 'schedule' || env.GITHUB_RUN_ATTEMPT !== '1') return null;
+  if (!validRunId(env.GITHUB_RUN_ID)) throw new Error('Missing scheduled run ID');
+  return env.GITHUB_RUN_ID;
+}
+function dailyBoundary(time) {
+  return Math.floor((time - DAILY_OFFSET_MS) / REFRESH_MS) * REFRESH_MS + DAILY_OFFSET_MS;
+}
+function skipReason(source, time, force, scheduled) {
+  if (source.nextRetryAt && Date.parse(source.nextRetryAt) > time) return 'retry-wait';
+  if (!force && source.state === 'needs-action' && !source.nextRetryAt) return 'needs-action';
+  if (force || source.state !== 'succeeded' || !source.lastSuccessAt) return null;
+  if (scheduled) {
+    const previous = Date.parse(source.lastScheduledSuccessAt);
+    return previous >= dailyBoundary(time) && previous <= time ? 'scheduled-already-collected' : null;
+  }
+  return time - Date.parse(source.lastSuccessAt) < REFRESH_MS ? 'recent-success' : null;
+}
 const SAFE_CODES = new Set(['SOURCE_UNAVAILABLE', 'SOURCE_BLOCKED', 'SOURCE_INVALID', 'TIMEOUT', 'UPDATE_FAILED']);
 const SOURCES = { catalog: ['scripts/fetch-catalog.js'], funding: ['scripts/fetch-funding.js', '--apply'] };
 const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) && Number.isFinite(Date.parse(value));
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 async function readJson(filename) { try { return JSON.parse(await fs.readFile(filename, 'utf8')); } catch { return null; } }
 function previousSource(value) {
-  const result = { state: 'idle', lastAttemptAt: null, lastSuccessAt: null, lastErrorAt: null, lastErrorCode: null, consecutiveFailures: 0, nextRetryAt: null, dataUpdatedAt: null, itemCount: null };
+  const result = { state: 'idle', lastAttemptAt: null, lastSuccessAt: null, lastScheduledSuccessAt: null, lastScheduledRunId: null, lastErrorAt: null, lastErrorCode: null, consecutiveFailures: 0, nextRetryAt: null, dataUpdatedAt: null, itemCount: null };
   if (!object(value)) return result;
   if (['idle', 'succeeded', 'failed', 'needs-action'].includes(value.state)) result.state = value.state;
   for (const name of ['lastAttemptAt', 'lastSuccessAt', 'lastErrorAt', 'nextRetryAt', 'dataUpdatedAt']) if (timestamp(value[name])) result[name] = value[name];
+  if (timestamp(value.lastScheduledSuccessAt) && validRunId(value.lastScheduledRunId) &&
+      Date.parse(value.lastScheduledSuccessAt) <= Date.parse(result.lastSuccessAt)) {
+    result.lastScheduledSuccessAt = value.lastScheduledSuccessAt;
+    result.lastScheduledRunId = value.lastScheduledRunId;
+  }
   if (SAFE_CODES.has(value.lastErrorCode)) result.lastErrorCode = value.lastErrorCode;
   if (Number.isSafeInteger(value.consecutiveFailures) && value.consecutiveFailures >= 0) result.consecutiveFailures = Math.min(value.consecutiveFailures, 1000000);
   if (Number.isSafeInteger(value.itemCount) && value.itemCount >= 0) result.itemCount = value.itemCount;
@@ -52,8 +79,9 @@ async function atomicWrite(filename, value) {
   try { await fs.writeFile(temporary, JSON.stringify(value, null, 2) + '\n'); await fs.rename(temporary, filename); }
   finally { await fs.rm(temporary, { force: true }); }
 }
-async function refreshContent({ root = ROOT, force = false, now = Date.now, run = executeSource, describe = describeSource,
+async function refreshContent({ root = ROOT, force = false, runId = null, now = Date.now, run = executeSource, describe = describeSource,
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), write = atomicWrite, signal, log = row => console.log(JSON.stringify(row)) } = {}) {
+  if (runId !== null && !validRunId(runId)) throw new Error('Invalid scheduled run ID');
   const filename = path.join(root, STATUS_PATH), old = await readJson(filename);
   const report = { schemaVersion: 1, checkedAt: timestamp(old?.checkedAt) ? old.checkedAt : null, refreshHours: 24, checkHours: 6,
     workflowUrl: 'https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml', sources: {} };
@@ -61,10 +89,11 @@ async function refreshContent({ root = ROOT, force = false, now = Date.now, run 
   for (const name of Object.keys(SOURCES)) {
     const source = previousSource(old?.sources?.[name]); report.sources[name] = source;
     const time = now();
-    // Unchanged healthy data needs one real refresh per day. Failed sources
-    // get independent retries; one outage never prevents the other update.
-    const due = force || source.state !== 'succeeded' || !source.lastSuccessAt || time - Date.parse(source.lastSuccessAt) >= REFRESH_MS;
-    if (!due || source.nextRetryAt && Date.parse(source.nextRetryAt) > time || !force && source.state === 'needs-action' && source.nextRetryAt === null) continue;
+    const reason = skipReason(source, time, force, runId !== null);
+    if (reason) {
+      log({ event: 'content-source-skipped', source: name, reason, scheduledRunId: runId });
+      continue;
+    }
     changed = true; source.lastAttemptAt = new Date(time).toISOString();
     let succeeded = false, providerDelay = 0;
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -73,7 +102,11 @@ async function refreshContent({ root = ROOT, force = false, now = Date.now, run 
         await run(name, { root, signal });
         const description = await describe(name, root);
         Object.assign(source, description, { state: 'succeeded', lastSuccessAt: new Date(now()).toISOString(), consecutiveFailures: 0, nextRetryAt: null });
-        log({ event: 'content-source-success', source: name, attempt, itemCount: source.itemCount });
+        if (runId) {
+          source.lastScheduledSuccessAt = source.lastSuccessAt;
+          source.lastScheduledRunId = runId;
+        }
+        log({ event: 'content-source-success', source: name, attempt, itemCount: source.itemCount, scheduledRunId: runId });
         succeeded = true; break;
       } catch (error) {
         source.lastErrorAt = new Date(now()).toISOString(); source.lastErrorCode = errorCode(error);
@@ -97,7 +130,7 @@ async function refreshContent({ root = ROOT, force = false, now = Date.now, run 
 if (require.main === module) {
   const args = process.argv.slice(2);
   if (args.some(value => value !== '--force')) { console.error('Usage: node scripts/refresh-content.cjs [--force]'); process.exitCode = 1; }
-  else refreshContent({ force: args.includes('--force') }).then(result => { console.log(JSON.stringify({ event: 'content-refresh-complete', changed: result.changed, failed: result.failed })); if (process.env.GITHUB_OUTPUT) require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + result.changed + '\n'); if (result.failed) process.exitCode = 1; })
+  else refreshContent({ force: args.includes('--force'), runId: scheduledRunId(process.env) }).then(result => { console.log(JSON.stringify({ event: 'content-refresh-complete', changed: result.changed, failed: result.failed })); if (process.env.GITHUB_OUTPUT) require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + result.changed + '\n'); if (result.failed) process.exitCode = 1; })
     .catch(() => { console.error(JSON.stringify({ event: 'content-refresh-failed', errorCode: 'UPDATE_FAILED' })); process.exitCode = 1; });
 }
-module.exports = { refreshContent, errorCode, previousSource, describeSource };
+module.exports = { scheduledRunId, refreshContent, errorCode, previousSource, describeSource };

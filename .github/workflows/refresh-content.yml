@@ -2,7 +2,8 @@ name: Refresh catalog and funding
 
 on:
   schedule:
-    - cron: '23 3,9,15,21 * * *'
+    # Daily at 16:32 KST, with three catch-up and publication checks.
+    - cron: '32 1,7,13,19 * * *'
   workflow_dispatch:
     inputs:
       force:

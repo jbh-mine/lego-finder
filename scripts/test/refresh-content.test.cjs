@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { refreshContent, errorCode } = require('../refresh-content.cjs');
+const { refreshContent, errorCode, scheduledRunId } = require('../refresh-content.cjs');
 const NOW = Date.parse('2026-12-18T07:00:00Z');
 const snapshot = { dataUpdatedAt: '2026-12-17T07:00:00.000Z', itemCount: 25 };
 async function fixture(t, old) {
@@ -63,4 +63,74 @@ test('Retry-After is honored and long provider backoff is deferred without extra
   const options = await fixture(t); const waits = []; let attempts = 0;
   const result = await refreshContent({ ...options, run: async name => { if (name === 'catalog') { attempts++; throw Object.assign(new Error(), { code: 75, stderr: JSON.stringify({ event: 'content-source-error', errorCode: 'SOURCE_UNAVAILABLE', retryAfterSeconds: 86400 }) }); } }, wait: async ms => waits.push(ms) });
   assert.equal(attempts, 1); assert.deepEqual(waits, []); assert.equal(Date.parse(result.report.sources.catalog.nextRetryAt), NOW + 86400000);
+});
+
+const boundary = Date.parse('2026-12-18T07:32:00.000Z');
+const at = time => new Date(time).toISOString();
+const HOUR = 3600000;
+const pair = source => ({ sources: { catalog: { ...source }, funding: { ...source } } });
+const scheduledRow = time => ({
+  state: 'succeeded', ...snapshot, lastSuccessAt: at(time), lastScheduledSuccessAt: at(time), lastScheduledRunId: '123',
+});
+test('only the first attempt of a schedule is identified as a natural trigger', () => {
+  const env = { GITHUB_EVENT_NAME: 'schedule', GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '123' };
+  assert.equal(scheduledRunId(env), '123');
+  assert.equal(scheduledRunId({ ...env, GITHUB_EVENT_NAME: 'workflow_dispatch' }), null);
+  assert.equal(scheduledRunId({ ...env, GITHUB_RUN_ATTEMPT: '2' }), null);
+  assert.equal(scheduledRunId({}), null);
+  assert.throws(() => scheduledRunId({ ...env, GITHUB_RUN_ID: '123/path' }));
+});
+test('first scheduled run collects both after manual success and a later manual run preserves the proof', async t => {
+  const options = await fixture(t, pair({ state: 'succeeded', lastSuccessAt: at(boundary - 5000), ...snapshot }));
+  const calls = [];
+  const result = await refreshContent({ ...options, runId: '321', now: () => boundary, run: async name => calls.push(name) });
+  assert.deepEqual(calls, ['catalog', 'funding']);
+  const manual = await refreshContent({ ...options, force: true, now: () => boundary + HOUR, run: async () => {} });
+  for (const key of ['catalog', 'funding']) {
+    assert.equal(result.report.sources[key].lastScheduledSuccessAt, at(boundary));
+    assert.equal(result.report.sources[key].lastScheduledRunId, '321');
+    assert.equal(manual.report.sources[key].lastScheduledSuccessAt, at(boundary));
+    assert.equal(manual.report.sources[key].lastScheduledRunId, '321');
+    assert.equal(manual.report.sources[key].lastSuccessAt, at(boundary + HOUR));
+  }
+});
+test('a delayed run yesterday does not push the next refresh back another six hours', async t => {
+  const options = await fixture(t, pair(scheduledRow(boundary - 23 * HOUR)));
+  const logs = [];
+  for (const offset of [-12 * HOUR, -6 * HOUR, -1]) {
+    const result = await refreshContent({ ...options, runId: '222', now: () => boundary + offset, log: row => logs.push(row),
+      run: () => assert.fail('not due'), write: () => assert.fail('no empty publication') });
+    assert.equal(result.changed, false);
+  }
+  assert.equal(logs.length, 6);
+  assert.ok(logs.every(row => row.reason === 'scheduled-already-collected'));
+  const due = await refreshContent({ ...options, runId: '456', now: () => boundary, run: async () => {} });
+  assert.equal(due.report.sources.catalog.lastScheduledRunId, '456');
+  assert.equal(due.report.sources.funding.lastScheduledRunId, '456');
+});
+test('a missed daily slot is caught up once and protected sources retain their own previous success', async t => {
+  const old = pair(scheduledRow(boundary - 24 * HOUR));
+  Object.assign(old.sources.funding, { state: 'failed', nextRetryAt: at(boundary + 8 * HOUR) });
+  const options = await fixture(t, old);
+  const calls = [];
+  for (const [hours, id] of [[6, '301'], [12, '302'], [18, '303']]) {
+    await refreshContent({ ...options, runId: id, now: () => boundary + hours * HOUR, run: async name => calls.push([name, id]) });
+  }
+  assert.deepEqual(calls, [['catalog', '301'], ['funding', '302']]);
+});
+test('a scheduled source failure must not be presented as a new scheduled success', async t => {
+  const options = await fixture(t, pair(scheduledRow(boundary - 24 * HOUR)));
+  const result = await refreshContent({ ...options, runId: '456', now: () => boundary,
+    run: async name => { if (name === 'funding') throw new Error('failed'); } });
+  assert.equal(result.failed, true);
+  assert.equal(result.report.sources.catalog.lastScheduledRunId, '456');
+  assert.equal(result.report.sources.funding.lastScheduledRunId, '123');
+  assert.equal(result.report.sources.funding.lastScheduledSuccessAt, at(boundary - 24 * HOUR));
+});
+test('daily slot and six-hour recovery checks match the only workflow publishing the catalog', async () => {
+  const workflows = path.resolve(__dirname, '../../.github/workflows');
+  const refresh = await fs.readFile(path.join(workflows, 'refresh-content.yml'), 'utf8');
+  assert.match(refresh, /cron: '32 1,7,13,19 \* \* \*'/);
+  const weekly = await fs.readFile(path.join(workflows, 'auto-update-images.yml'), 'utf8');
+  assert.doesNotMatch(weekly, /fetch-catalog|git add .*public\/data\/catalog/);
 });
