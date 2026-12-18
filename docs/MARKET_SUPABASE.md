@@ -11,6 +11,14 @@
 
 Supabase의 외부 요청 IP는 고정되지 않는다. 따라서 API에 등록한 IP의 PC에서만 BrickLink에 접속하고, 결과를 Supabase에 보낸다. [공식 Edge IP 설명](https://supabase.com/kb/troubleshooting/why-supabase-edge-functions-cannot-provide-static-egress-ips-for-whitelisting)
 
+## 2026-12-18 재점검
+
+PC에서 예약 작업이 사라져 있었고, 공개 API의 마지막 PC 연결은 2026-11-12였다. 기존 설치기를 이용해 현재 사용자에 한해 매분·로그인 시 예약을 복구했다. 숨김 VBS 실행기에서 PowerShell과 Node 24를 실행하며, 기존 v1 작업은 소유자 SID·실행 경로·인자를 확인한 경우에만 v2로 교체한다. 비밀 값은 인자에 넣지 않는다.
+
+복구 후 실제 예약 작업의 종료 코드 0과 2026-12-18의 새 공개 heartbeat(online=true)를 확인했다. **configured=false, worker state=not-configured**로 BrickLink 수집은 아직 시작되지 않았다. 고객지원 사건 17494806은 11월 3일 자동 접수 메일만 확인됐고, 판매자 제한을 우회하거나 허가를 받았다고 간주하지 않았다. 1,200회/일·6시간·730일은 요청한 운영 조건이며 승인된 권리 범위가 아니다.
+
+프런트엔드는 제품 조회와 별도로 60초마다 보이는 탭에서 실제 health를 확인하고 PC 마지막 연결 시각을 표시한다. 저장 가격의 성공 응답으로 인증·수집 상태를 덮어쓰지 않는다. 무료 해외 가격은 [별도 공식 카드](MARKET_API_SETUP.md#키-없이-바로-볼-수-있는-해외-가격-2026-12-18)로 제공하며 Supabase에 복제하지 않는다.
+
 ## 현재 상태와 키 연결
 
 DB·API·PC 연결을 검증했으나 **BrickLink 키 네 값은 아직 비어 있어 실제 가격 0건**이다. `health.collector.online=true`는 PC 통신 성공을 뜻하며 실제 판매 자료 확보와 다르다. `configured=false`를 수집 성공으로 표시하지 않는다.

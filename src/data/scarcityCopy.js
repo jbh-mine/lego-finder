@@ -69,7 +69,7 @@ const en = {
 Object.assign(ko, {
   serverPanel: '시세 자동 조회 서버', serverUrl: '시세 서버 URL', saveServer: '주소 저장', testServer: '연결 확인', disconnect: '연결 해제', connecting: '연결 확인 중…',
   serverNote: 'BrickLink 공식 API를 연결한 별도 서버가 필요합니다. 브라우저에는 공개 서버 주소만 저장하며 API 비밀키를 입력하지 않습니다. 모든 카탈로그 제품을 조회할 수 있지만 거래가 없는 제품은 가격이 없을 수 있습니다.',
-  serverConfigured: '서버 주소 설정됨', serverAbsent: '서버 미연결 · 저장된 KREAM 예시만 제공', serverReady: '서버 연결 정상 · 인증 설정 존재 (실제 시세 조회 시 인증 확인)', setupGuide: '시세 서버 설치·연결 안내',
+  serverConfigured: '서버 주소 설정됨', serverAbsent: 'BrickLink 서버 미연결 · 무료 해외 가격 카드는 별도 제공', serverReady: '서버 연결 정상 · 인증 설정 존재 (실제 시세 조회 시 인증 확인)', setupGuide: '시세 서버 설치·연결 안내',
   itemCondition: 'BrickLink 상품 상태', newCondition: 'New (N) · 새 상품 분류', usedCondition: 'Used (U) · 중고 분류', sellerScope: '판매자 국가 범위', globalScope: '전 세계 판매자', krScope: '한국 판매자 (KR)',
   scopeNote: 'KR은 판매자 소재국 필터입니다. 전 세계 KRW 표시는 한국 소매시세가 아니며, BrickLink가 KRW로 반환한 값은 실제 원화 결제액과 다를 수 있습니다. New/Used 분류만 확인되며 밀봉·완품 여부는 확인되지 않습니다.',
   liveMode: 'BrickLink 서버 조회', snapshotMode: '저장된 KREAM 거래 예시', snapshotFallback: '일부 제품의 기존 공개 자료입니다. 위 BrickLink 상품 상태·국가 필터와 별개의 자료이며 자동 갱신되지 않습니다.',
@@ -94,7 +94,7 @@ Object.assign(ko.forecastReasons, { 'insufficient-months': '월별 관측 중앙
 Object.assign(en, {
   serverPanel: 'Automatic market-price server', serverUrl: 'Market server URL', saveServer: 'Save address', testServer: 'Test connection', disconnect: 'Disconnect', connecting: 'Testing connection…',
   serverNote: 'Requires a separate server connected to the official BrickLink API. Only its public URL is stored in this browser; never enter API secrets here. Any catalog set can be queried, although a set with no observations may have no price.',
-  serverConfigured: 'Server address configured', serverAbsent: 'No server · saved KREAM examples only', serverReady: 'Server reachable; credentials configured (validated on a market query)', setupGuide: 'Market server setup guide',
+  serverConfigured: 'Server address configured', serverAbsent: 'BrickLink server disconnected · free international price cards available separately', serverReady: 'Server reachable; credentials configured (validated on a market query)', setupGuide: 'Market server setup guide',
   itemCondition: 'BrickLink item condition', newCondition: 'New (N) category', usedCondition: 'Used (U) category', sellerScope: 'Seller-country scope', globalScope: 'Worldwide sellers', krScope: 'Korean sellers (KR)',
   scopeNote: 'KR filters seller location. Worldwide prices displayed in KRW are not Korean retail prices, and BrickLink KRW values may differ from actual KRW payments. New/Used categories do not establish sealed or complete condition.',
   liveMode: 'BrickLink server query', snapshotMode: 'Saved KREAM trade examples', snapshotFallback: 'Previously captured public evidence for selected products. Separate from the BrickLink condition and country filters above; no automatic refresh.',
@@ -136,12 +136,12 @@ Object.assign(en.apiErrors, {
 });
 Object.assign(ko, {
   useDefaultServer: '기본 시세 API 연결', supabaseStorage: 'Supabase 저장소 연결됨',
-  collectorOnline: 'PC 수집기 연결됨', collectorOffline: 'PC 수집기 연결 대기',
+  collectorOnline: 'PC 수집기 연결됨', collectorOffline: 'PC 수집기 연결 끊김 또는 미연결', collectorLastSeen: 'PC 마지막 연결',
   serverNote: '시세 API를 연결해 검색한 제품의 관측값을 조회합니다. Supabase는 저장·조회·갱신 대기열을 담당하고, 등록 IP의 PC 수집기가 BrickLink에 접속합니다. API 키는 브라우저에 입력하지 않습니다.',
 });
 Object.assign(en, {
   useDefaultServer: 'Use default market API', supabaseStorage: 'Supabase storage connected',
-  collectorOnline: 'PC collector connected', collectorOffline: 'Waiting for PC collector',
+  collectorOnline: 'PC collector connected', collectorOffline: 'PC collector offline or not connected', collectorLastSeen: 'PC last seen',
   serverNote: 'Query observations for searched products through the market API. Supabase stores observations and refresh jobs; the registered-IP PC collector contacts BrickLink. Never enter API secrets in this browser.',
 });
 Object.assign(ko.apiErrors, {

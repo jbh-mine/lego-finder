@@ -16,7 +16,7 @@ export default function useMarketData(setNum) {
   const [retryAt, setRetryAt] = useState(0);
   const [clock, setClock] = useState(Date.now);
   const request = useRef({ ticket: 0, controller: null });
-  const healthRequest = useRef({ ticket: 0, controller: null });
+  const healthRequest = useRef({ ticket: 0, controller: null, pending: false, lastAttempt: null });
   const lastAttempt = useRef(0);
   const key = [server, setNum, condition, country].join('|');
   const response = result && result.key === key && clock - Date.parse(result.data.observedAt) < 86400000 ? result.data : null;
@@ -39,7 +39,6 @@ export default function useMarketData(setNum) {
       const allowedAt = Math.max(Date.parse(data.observedAt) + MARKET_REFRESH_COOLDOWN_MS, backoff);
       setNextRefresh(previous => refresh ? Math.max(previous, allowedAt) : allowedAt);
       setRetryAt(backoff);
-      setHealth({ configured: true });
     } catch (failure) {
       if (ticket !== request.current.ticket || failure.name === 'AbortError') return;
       setError(failure);
@@ -71,29 +70,60 @@ export default function useMarketData(setNum) {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, [server, setNum, response, loading, error, retryAt, load]);
 
-  useEffect(() => () => {
-    healthRequest.current.ticket++; healthRequest.current.controller?.abort();
-  }, []);
-
-  function save(value) {
-    const normalized = saveMarketServer(value);
-    healthRequest.current.ticket++; healthRequest.current.controller?.abort();
-    setTesting(false); setHealth(null); setServer(normalized);
-    return normalized;
-  }
-  async function test(value) {
-    healthRequest.current.controller?.abort();
+  // Cached prices do not establish that the provider or PC collector is ready.
+  // Keep their live health independent of the selected product's response.
+  const checkHealth = useCallback(async (value, manual = false) => {
+    const current = healthRequest.current;
+    const now = Date.now();
+    if (!manual && (current.pending || (current.lastAttempt !== null && now - current.lastAttempt < MARKET_POLL_MIN_MS))) return;
+    current.controller?.abort();
     const controller = new AbortController();
-    const ticket = ++healthRequest.current.ticket;
-    healthRequest.current.controller = controller;
-    setTesting(true); setHealth(null);
+    const ticket = ++current.ticket;
+    current.controller = controller;
+    current.pending = true;
+    current.lastAttempt = now;
+    setTesting(true);
+    if (manual) setHealth(null);
     try {
       const data = await testMarketServer(value, { signal: controller.signal });
       if (ticket === healthRequest.current.ticket) setHealth(data);
     } catch (failure) {
       if (ticket === healthRequest.current.ticket && failure.name !== 'AbortError') setHealth({ error: failure });
-    } finally { if (ticket === healthRequest.current.ticket) setTesting(false); }
+    } finally {
+      if (ticket === healthRequest.current.ticket) {
+        healthRequest.current.pending = false;
+        setTesting(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    healthRequest.current.lastAttempt = null;
+    healthRequest.current.pending = false;
+    setHealth(null); setTesting(false);
+    function tick() {
+      if (server && document.visibilityState !== 'hidden') checkHealth(server);
+    }
+    tick();
+    const timer = setInterval(tick, MARKET_POLL_MIN_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      healthRequest.current.ticket++;
+      healthRequest.current.controller?.abort();
+    };
+  }, [server, checkHealth]);
+
+  function save(value) {
+    const normalized = saveMarketServer(value);
+    if (normalized !== server) {
+      healthRequest.current.ticket++; healthRequest.current.controller?.abort();
+      setTesting(false); setHealth(null); setServer(normalized);
+    }
+    return normalized;
   }
+  function test(value) { return checkHealth(value, true); }
   function refresh() { if (!loading && Date.now() >= nextRefresh) load(true); }
   return { server, save, test, health, testing, condition, setCondition, country, setCountry,
     response, loading, error, refresh, cooldownSeconds: Math.max(0, Math.ceil((nextRefresh - clock) / 1000)),

@@ -39,14 +39,17 @@ test('the deployed default API can reconnect a disconnected browser and reports 
   const previous = process.env.REACT_APP_MARKET_API_URL;
   process.env.REACT_APP_MARKET_API_URL = 'https://example.supabase.co/functions/v1/lego-market-api';
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, schemaVersion: 1,
-    provider: 'bricklink', configured: false, storage: 'supabase', collector: { online: true, configured: false } }) });
+    provider: 'bricklink', configured: false, storage: 'supabase', collector: { online: true, configured: false, lastSeenAt: '2026-12-18T02:15:18Z' } }) });
   try {
     open();
     fireEvent.click(screen.getByRole('button', { name: '기본 시세 API 연결' }));
     expect(localStorage.getItem(MARKET_SERVER_KEY)).toBe(process.env.REACT_APP_MARKET_API_URL);
-    fireEvent.click(screen.getByRole('button', { name: '연결 확인', exact: true }));
+    // Saving a server now checks health automatically, before any product is selected.
+    await screen.findByText(/Supabase 저장소 연결됨/);
+    fireEvent.click(await screen.findByRole('button', { name: '연결 확인', exact: true }));
     await screen.findByText(/Supabase 저장소 연결됨/);
     expect(screen.getByText(/PC 수집기 연결됨/)).toBeInTheDocument();
+    expect(screen.getByText(/PC 마지막 연결/)).toHaveTextContent('2026');
     expect(screen.getByText(/BrickLink 인증 키 설정이 아직 완료되지 않았습니다/)).toBeInTheDocument();
   } finally {
     if (previous === undefined) delete process.env.REACT_APP_MARKET_API_URL;
@@ -78,6 +81,7 @@ test('a product without verified transactions shows missing data instead of synt
   open('/scarcity?setNum=10182');
   await screen.findByRole('heading', { name: 'Product 10182-1' });
   expect(screen.getByText(/이 제품의 확인된 거래 관측값이 없습니다/)).toBeInTheDocument();
+  expect(screen.getByTitle('BrickDb 공식 가격 카드 · 10182-1')).toHaveAttribute('src', 'https://www.brickdb.eu/embed/sets/10182-1');
   expect(screen.queryByLabelText('가정 연성장률 (%)')).not.toBeInTheDocument();
   expect(screen.queryByText(/시뮬레이션|Grade/)).not.toBeInTheDocument();
 });

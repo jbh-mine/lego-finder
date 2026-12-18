@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import useMarketData from './useMarketData';
-import { fetchMarket, savedMarketServer, saveMarketServer } from './marketApi';
+import { fetchMarket, savedMarketServer, saveMarketServer, testMarketServer } from './marketApi';
 
 jest.mock('./marketApi', () => ({
   MARKET_POLL_MIN_MS: 60000, MARKET_REFRESH_COOLDOWN_MS: 600000,
@@ -16,12 +16,17 @@ function Harness({ id = '21322-1' }) {
   const api = useMarketData(id);
   return <><span data-testid="value">{api.response?.current.value || 'none'}</span><span data-testid="status">{api.response?.status}</span>
     <span data-testid="error">{api.error?.code}</span><span data-testid="cooldown">{api.cooldownSeconds}</span>
+    <output data-testid="health">{api.health ? JSON.stringify(api.health) : 'none'}</output>
     <button onClick={api.refresh} disabled={api.loading || api.cooldownSeconds > 0}>refresh</button>
-    <button onClick={() => api.setCountry('KR')}>KR</button><button onClick={() => api.save('')}>disconnect</button></>;
+    <button onClick={() => api.setCountry('KR')}>KR</button><button onClick={() => api.save('')}>disconnect</button>
+    <button onClick={() => api.save('https://other.example.com')}>other server</button>
+    <button onClick={() => api.test('https://market.example.com')}>test health</button></>;
 }
 beforeEach(() => {
   jest.useFakeTimers(); jest.setSystemTime(start); jest.clearAllMocks();
   savedMarketServer.mockReturnValue('https://market.example.com');
+  saveMarketServer.mockImplementation(value => value);
+  testMarketServer.mockReset().mockResolvedValue(health());
   fetchMarket.mockImplementation(async () => data(Date.now()));
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
@@ -107,4 +112,124 @@ test('failed manual refresh retries before the old fresh TTL and values older th
   jest.setSystemTime(start + 86400000);
   fireEvent(document, new Event('visibilitychange')); await flush();
   expect(screen.getByTestId('value')).toHaveTextContent('none');
+});
+
+function health(overrides = {}) {
+  return { ok: true, schemaVersion: 1, provider: 'bricklink', storage: 'supabase', configured: true,
+    collector: { online: true, configured: true, lastSeenAt: '2026-10-16T05:59:00Z' }, ...overrides };
+}
+function readHealth() { return JSON.parse(screen.getByTestId('health').textContent); }
+
+test('health loads without a selected product and cached prices cannot overwrite collector readiness', async () => {
+  const unavailable = health({ configured: false, collector: { online: false, configured: false, lastSeenAt: '2026-10-01T00:00:00Z' } });
+  testMarketServer.mockResolvedValue(unavailable);
+  const view = render(<Harness id={null} />); await flush();
+  expect(testMarketServer).toHaveBeenCalledWith('https://market.example.com', expect.objectContaining({ signal: expect.anything() }));
+  expect(fetchMarket).not.toHaveBeenCalled();
+  expect(readHealth()).toEqual(unavailable);
+  view.rerender(<Harness />); await flush();
+  expect(screen.getByTestId('value')).toHaveTextContent('100000');
+  expect(readHealth()).toEqual(unavailable);
+  expect(testMarketServer).toHaveBeenCalledTimes(1);
+});
+
+test('health polling and visibility events respect the minimum interval and do not overlap a pending check', async () => {
+  testMarketServer.mockResolvedValueOnce(health()).mockImplementation(() => new Promise(() => {}));
+  render(<Harness id={null} />); await flush();
+  fireEvent(document, new Event('visibilitychange'));
+  act(() => jest.advanceTimersByTime(59999)); await flush();
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(1);
+  act(() => jest.advanceTimersByTime(1)); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(2);
+  act(() => jest.advanceTimersByTime(120000)); await flush();
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(2);
+});
+
+test('hidden tabs defer health checks until visible and stop background polling', async () => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+  render(<Harness id={null} />); await flush();
+  expect(testMarketServer).not.toHaveBeenCalled();
+  act(() => jest.advanceTimersByTime(60000)); await flush();
+  expect(testMarketServer).not.toHaveBeenCalled();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(1);
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+  act(() => jest.advanceTimersByTime(60000)); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(1);
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(2);
+});
+
+test('a failed health poll replaces previous success with an explicit error and later recovers', async () => {
+  testMarketServer.mockResolvedValueOnce(health())
+    .mockRejectedValueOnce(Object.assign(new Error(), { code: 'CONNECTION_FAILED' }))
+    .mockResolvedValue(health({ configured: false, collector: { online: false, configured: false, lastSeenAt: null } }));
+  render(<Harness id={null} />); await flush();
+  expect(readHealth()).toMatchObject({ configured: true, collector: { online: true } });
+  act(() => jest.advanceTimersByTime(60000)); await flush();
+  expect(readHealth()).toMatchObject({ error: { code: 'CONNECTION_FAILED' } });
+  expect(readHealth().configured).toBeUndefined();
+  expect(readHealth().collector).toBeUndefined();
+  act(() => jest.advanceTimersByTime(60000)); await flush();
+  expect(readHealth()).toMatchObject({ configured: false, collector: { online: false, lastSeenAt: null } });
+  expect(readHealth().error).toBeUndefined();
+});
+
+test('changing servers aborts old health checks and ignores late results even when transport ignores cancellation', async () => {
+  let resolveOld;
+  const otherHealth = health({ configured: false, collector: { online: false, configured: false, lastSeenAt: null } });
+  testMarketServer.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; })).mockResolvedValue(otherHealth);
+  render(<Harness id={null} />); await flush();
+  const oldSignal = testMarketServer.mock.calls[0][1].signal;
+  fireEvent.click(screen.getByRole('button', { name: 'other server' })); await flush();
+  expect(oldSignal.aborted).toBe(true);
+  expect(testMarketServer.mock.calls[1][0]).toBe('https://other.example.com');
+  expect(readHealth()).toEqual(otherHealth);
+  await act(async () => resolveOld(health()));
+  expect(readHealth()).toEqual(otherHealth);
+  fireEvent.click(screen.getByRole('button', { name: 'disconnect' })); await flush();
+  expect(screen.getByTestId('health')).toHaveTextContent('none');
+  act(() => jest.advanceTimersByTime(120000)); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(2);
+});
+
+test('manual health checks supersede automatic checks without letting cancelled results restore old status', async () => {
+  let resolveOld;
+  const manualHealth = health({ configured: false });
+  testMarketServer.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; })).mockResolvedValue(manualHealth);
+  render(<Harness id={null} />); await flush();
+  const oldSignal = testMarketServer.mock.calls[0][1].signal;
+  fireEvent.click(screen.getByRole('button', { name: 'test health' })); await flush();
+  expect(oldSignal.aborted).toBe(true);
+  expect(readHealth()).toEqual(manualHealth);
+  await act(async () => resolveOld(health()));
+  expect(readHealth()).toEqual(manualHealth);
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(2);
+});
+
+test('unmount aborts health requests and removes their polling and visibility listeners', async () => {
+  let resolveHealth;
+  testMarketServer.mockImplementation(() => new Promise(resolve => { resolveHealth = resolve; }));
+  const view = render(<Harness id={null} />); await flush();
+  const signal = testMarketServer.mock.calls[0][1].signal;
+  view.unmount();
+  expect(signal.aborted).toBe(true);
+  await act(async () => resolveHealth(health()));
+  act(() => jest.advanceTimersByTime(120000));
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(1);
+});
+
+test('unmount after a completed health check prevents later polling or visibility probes', async () => {
+  const view = render(<Harness id={null} />); await flush();
+  expect(readHealth()).toMatchObject({ configured: true });
+  view.unmount();
+  act(() => jest.advanceTimersByTime(120000));
+  fireEvent(document, new Event('visibilitychange')); await flush();
+  expect(testMarketServer).toHaveBeenCalledTimes(1);
 });

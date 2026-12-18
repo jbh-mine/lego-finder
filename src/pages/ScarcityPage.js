@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { LineChart, Line, Area, ComposedChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Loading } from '../components/Loading';
+import PublicPriceCard from '../components/PublicPriceCard';
 import { searchSets, getSetDetail } from '../utils/api';
 import { translateSearchQuery, getIpSearchTerms } from '../utils/searchDict';
 import { recomputeForPeriod, computePriceScenario, SUPPORTED_PERIODS } from '../utils/scarcityProjection';
@@ -142,7 +143,7 @@ function ScarcityPage() {
       </div>
       <p role="status">{api.server ? text.serverConfigured : text.serverAbsent}
         {api.health && (api.health.error ? ' · ' + apiError(api.health.error) : ' · ' + (api.health.configured ? text.serverReady : text.apiErrors.NOT_CONFIGURED))}</p>
-      {api.health && api.health.storage === 'supabase' && <p role="status">{text.supabaseStorage} · {api.health.collector && api.health.collector.online ? text.collectorOnline : text.collectorOffline}</p>}
+      {api.health && api.health.storage === 'supabase' && <p role="status">{text.supabaseStorage} · {api.health.collector && api.health.collector.online ? text.collectorOnline : text.collectorOffline}<br />{text.collectorLastSeen}: {dateTime(api.health.collector && api.health.collector.lastSeenAt)}</p>}
       {serverError && <p role="alert">{serverError}</p>}
       <a href="https://github.com/jbh-mine/lego-finder/blob/main/docs/MARKET_API_SETUP.md" target="_blank" rel="noopener noreferrer">{text.setupGuide}</a>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 16 }}>
@@ -179,6 +180,7 @@ function ScarcityPage() {
         <div><div style={muted}>{analysis.setNum}</div><h2 style={{ margin: '4px 0' }}>{analysis.name}</h2>
           <div style={muted}>{analysis.year} · {analysis.numParts.toLocaleString()} pcs</div><Link to={'/set/' + analysis.setNum}>{text.detail}</Link></div>
       </section>
+      <PublicPriceCard key={analysis.setNum} setNum={analysis.setNum} lang={lang} />
       <section style={card}>
         <strong>{liveMode ? text.liveMode : text.snapshotMode}</strong>
         {liveMode && <><p style={muted}>{text.autoRefresh}</p>

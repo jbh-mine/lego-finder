@@ -32,14 +32,18 @@ $stderrFile = Join-Path $logDirectory 'latest.stderr.log'
 $taskName = 'LEGOFinder-SupabaseCollector'
 $taskPath = '\'
 $description = 'LEGO Finder Supabase collector; repository=' + $repository + '; version=1'
-$actionId = 'LEGOFinder-SupabaseCollector-v1'
+$legacyDescription = $description
+$description = 'LEGO Finder Supabase collector; repository=' + $repository + '; version=2'
+$legacyActionId = 'LEGOFinder-SupabaseCollector-v1'
+$actionId = 'LEGOFinder-SupabaseCollector-v2'
+$launcherFile = Join-Path $repository 'scripts\run-market-collector-hidden.vbs'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $currentUser = $identity.Name
 $currentSid = $identity.User.Value
 
-foreach ($requiredFile in @($environmentFile, $workerFile)) {
+foreach ($requiredFile in @($environmentFile, $workerFile, $launcherFile)) {
     if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) {
-        throw 'Required collector source or private environment file is missing.'
+        throw 'Required collector source, hidden launcher, or private environment file is missing.'
     }
 }
 
@@ -72,7 +76,11 @@ if ($nodeVersion -notmatch '^v(\d+)\.\d+\.\d+$' -or [int]$Matches[1] -lt 24) {
 
 $powerShellExecutable = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if (-not (Test-Path -LiteralPath $powerShellExecutable -PathType Leaf)) {
-    throw 'Windows PowerShell is required to launch the collector without a visible console.'
+    throw 'Windows PowerShell is required to run the collector wrapper.'
+}
+$scriptHostExecutable = Join-Path $env:SystemRoot 'System32\wscript.exe'
+if (-not (Test-Path -LiteralPath $scriptHostExecutable -PathType Leaf)) {
+    throw 'Windows Script Host is required to launch the collector without a visible console.'
 }
 $nodeArguments = (@(('--env-file=' + $environmentFile), $workerFile, '--once') | ForEach-Object {
     ConvertTo-WindowsArgument -Value $_
@@ -104,11 +112,16 @@ try {
 }
 "@
 $encodedWrapper = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($wrapper))
-$actionArguments = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + $encodedWrapper
+$legacyActionArguments = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + $encodedWrapper
+# WScript creates the PowerShell process hidden from the outset. PowerShell's
+# own -WindowStyle option alone is applied after its console may have appeared.
+$actionArguments = '//B //NoLogo ' + (ConvertTo-WindowsArgument $launcherFile) + ' ' + $encodedWrapper
 
 $metadata = [ordered]@{
     taskName = $taskName
     repository = $repository
+    launcherPath = $launcherFile
+    launcherExecutable = $scriptHostExecutable
     nodePath = $NodePath
     nodeVersion = $nodeVersion
     workingDirectory = $workingDirectory
@@ -147,10 +160,26 @@ if ($existing) {
     $actions = @($existing.Actions)
     $principal = $existing.Principal
     $sameUser = $principal.UserId -eq $currentSid -or $principal.UserId -ieq $currentUser
-    if ($existing.Description -cne $description -or $actions.Count -ne 1 -or
-        $actions[0].Id -cne $actionId -or $actions[0].Execute -ine $powerShellExecutable -or
-        $actions[0].Arguments -cne $actionArguments -or $actions[0].WorkingDirectory -ine $workingDirectory -or
-        -not $sameUser -or [string]$principal.LogonType -ne 'Interactive') {
+    if (-not $sameUser) {
+        try {
+            # Task Scheduler can return an unqualified local account name.
+            # Resolve it to a SID instead of trusting a matching display name.
+            $account = New-Object Security.Principal.NTAccount -ArgumentList ([string]$principal.UserId)
+            $sameUser = $account.Translate([Security.Principal.SecurityIdentifier]).Value -eq $currentSid
+        } catch { $sameUser = $false }
+    }
+    if ($actions.Count -ne 1 -or -not $sameUser -or [string]$principal.LogonType -ne 'Interactive') {
+        throw 'A task with this name has a different owner or action; inspect it manually. No task was changed.'
+    }
+    # A deployed v1 task can have no action Id. All executable/argument/path
+    # fields still have to match exactly before migrating that legacy task.
+    $legacyIdMatches = [string]::IsNullOrEmpty([string]$actions[0].Id) -or $actions[0].Id -ceq $legacyActionId
+    $legacyMatches = $existing.Description -ceq $legacyDescription -and $legacyIdMatches -and
+        $actions[0].Execute -ieq $powerShellExecutable -and $actions[0].Arguments -ceq $legacyActionArguments
+    $currentMatches = $existing.Description -ceq $description -and $actions[0].Id -ceq $actionId -and
+        $actions[0].Execute -ieq $scriptHostExecutable -and $actions[0].Arguments -ceq $actionArguments
+    if ((-not $legacyMatches -and -not $currentMatches) -or
+        $actions[0].WorkingDirectory -ine $workingDirectory) {
         throw 'A task with this name has a different owner or action; inspect it manually. No task was changed.'
     }
 }
@@ -165,7 +194,7 @@ foreach ($logPath in @($logDirectory, $stdoutFile, $stderrFile)) {
     }
 }
 [IO.Directory]::CreateDirectory($logDirectory) | Out-Null
-$action = New-ScheduledTaskAction -Execute $powerShellExecutable -Argument $actionArguments -WorkingDirectory $workingDirectory -Id $actionId
+$action = New-ScheduledTaskAction -Execute $scriptHostExecutable -Argument $actionArguments -WorkingDirectory $workingDirectory -Id $actionId
 $triggers = @(
     (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval ([TimeSpan]::FromMinutes(1))),
     (New-ScheduledTaskTrigger -AtLogOn -User $currentUser)
