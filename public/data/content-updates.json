@@ -1,38 +1,38 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-19T08:02:32.754Z",
+  "checkedAt": "2026-12-20T08:02:28.799Z",
   "refreshHours": 24,
   "checkHours": 6,
   "workflowUrl": "https://github.com/jbh-mine/lego-finder/actions/workflows/refresh-content.yml",
   "sources": {
     "catalog": {
       "state": "succeeded",
-      "lastAttemptAt": "2026-12-19T08:02:20.647Z",
-      "lastSuccessAt": "2026-12-19T08:02:30.578Z",
+      "lastAttemptAt": "2026-12-20T08:02:17.938Z",
+      "lastSuccessAt": "2026-12-20T08:02:27.031Z",
       "lastScheduledSuccessAt": null,
       "lastScheduledRunId": null,
-      "lastRecoverySuccessAt": "2026-12-19T08:02:30.578Z",
-      "lastRecoveryRunId": "50462924636",
+      "lastRecoverySuccessAt": "2026-12-20T08:02:27.031Z",
+      "lastRecoveryRunId": "50599493548",
       "lastErrorAt": null,
       "lastErrorCode": null,
       "consecutiveFailures": 0,
       "nextRetryAt": null,
-      "dataUpdatedAt": "2026-12-19T08:02:30.410Z",
-      "itemCount": 28950
+      "dataUpdatedAt": "2026-12-20T08:02:26.893Z",
+      "itemCount": 28952
     },
     "funding": {
       "state": "succeeded",
-      "lastAttemptAt": "2026-12-19T08:02:30.579Z",
-      "lastSuccessAt": "2026-12-19T08:02:32.754Z",
+      "lastAttemptAt": "2026-12-20T08:02:27.032Z",
+      "lastSuccessAt": "2026-12-20T08:02:28.799Z",
       "lastScheduledSuccessAt": null,
       "lastScheduledRunId": null,
-      "lastRecoverySuccessAt": "2026-12-19T08:02:32.754Z",
-      "lastRecoveryRunId": "50462924636",
+      "lastRecoverySuccessAt": "2026-12-20T08:02:28.799Z",
+      "lastRecoveryRunId": "50599493548",
       "lastErrorAt": "2026-12-18T08:47:47.703Z",
       "lastErrorCode": "SOURCE_INVALID",
       "consecutiveFailures": 0,
       "nextRetryAt": null,
-      "dataUpdatedAt": "2026-12-19T08:02:30.611Z",
+      "dataUpdatedAt": "2026-12-20T08:02:27.059Z",
       "itemCount": 60
     }
   }
