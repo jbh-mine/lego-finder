@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "weekStarting": "2026-12-21",
-  "checkedAt": "2026-12-21T05:29:27.544Z",
-  "sourceCommit": "358b287646d62335d5842b87a6a9a5786a0ce7e1",
-  "workflowRun": "https://github.com/jbh-mine/lego-finder/actions/runs/50735485755",
+  "weekStarting": "2026-12-28",
+  "checkedAt": "2026-12-28T01:00:59.691Z",
+  "sourceCommit": "31e8eff998c028922ec2ed12f3c1287013ca1a48",
+  "workflowRun": "https://github.com/jbh-mine/lego-finder/actions/runs/52198958607",
   "collectionResult": "success",
   "health": {
     "reachable": true,
@@ -13,8 +13,8 @@
       "mode": "github-actions",
       "online": true,
       "configured": true,
-      "lastSeenAt": "2026-12-21T05:28:55.398Z",
-      "lastSuccessAt": "2026-12-20T14:29:10.827Z"
+      "lastSeenAt": "2026-12-28T01:00:32.990Z",
+      "lastSuccessAt": "2026-12-28T01:00:36.149Z"
     },
     "collection": {
       "trackedProducts": 7,
@@ -25,9 +25,9 @@
     },
     "capacity": {
       "mode": "normal",
-      "databaseBytes": 13995155,
+      "databaseBytes": 14339219,
       "legoBytes": 327680,
-      "dailyRows": 30,
+      "dailyRows": 100,
       "monthlyRows": 10,
       "historyWritesPaused": false
     }
